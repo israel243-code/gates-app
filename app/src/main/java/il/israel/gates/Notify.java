@@ -15,7 +15,7 @@ final class Notify {
     private static int seq = 100;
 
     static void gate(Context c, String label, boolean ok, String text) {
-        if (ok ? !Prefs.flag(c, "nOpen", true) : !Prefs.flag(c, "nFail", true)) return;
+        if (Prefs.carScreen(c)) { if (Prefs.flag(c, "carPop", true)) Popup.show(c, ok ? "🚪 " + label + " נפתח" : "⚠️ " + label + " לא נפתח", ok); return; } // 🪟 28/11: במסך הרכב – הודעה קופצת בלי צליל (במקום התראה)
         post(c, ok ? "🚪 " + label + " נפתח" : "⚠️ " + label + " לא נפתח", ok ? "" : text, 1000 + Math.abs(label.hashCode() % 500), ok ? 120000 : 1800000); // 24/11: התראה אחת לכל שער (מחליפה את הקודמת), נעלמת לבד – פתיחה אחרי 2 דק', תקלה אחרי חצי שעה
     }
 

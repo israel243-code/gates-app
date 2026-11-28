@@ -219,6 +219,17 @@ public class SettingsActivity extends Activity {
             ntc.addView(sw);
         }
 
+        // --- 🪟 28/11: במסך הרכב – הודעה קופצת בלי צליל כששער נפתח (גם כשהאפליקציה לא פתוחה) ---
+        if (car) {
+            LinearLayout pc = Ui.card(this, root, "🪟 הודעה קופצת כששער נפתח");
+            Ui.note(this, pc, "כרטיס קטן בראש מסך הרכב ל-4 שניות, בלי צליל – גם כשאפליקציה אחרת פתוחה.");
+            Switch sw = new Switch(this);
+            sw.setText("הצג הודעה קופצת"); sw.setTextSize(15); sw.setTextColor(Ui.INK); sw.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            sw.setChecked(Prefs.flag(this, "carPop", true));
+            sw.setOnCheckedChangeListener((v, on) -> { Prefs.setFlag(this, "carPop", on); if (on) Popup.show(this, "🚪 כך תיראה ההודעה", true); });
+            pc.addView(sw);
+        }
+
         // --- נעילה (לבחירת המשתמש, 18/11) ---
         LinearLayout lk = Ui.card(this, root, "🔒 נעילה");
         if (car) lk.setVisibility(View.GONE); // אין טביעת אצבע / נעילת מסך במסך הרכב
