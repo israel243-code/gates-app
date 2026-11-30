@@ -103,6 +103,14 @@ public class MainActivity extends Activity {
 
     /** 📱 30/11: כניסה / החלפת משתמש עם מספר טלפון + קוד בוואטסאפ (מההגדרות) */
     static boolean wantJoin = false;
+    /** 🔒 30/11: התנתקות / החלפת משתמש – בלי מצב מנהל, בלי עוגיות (כניסה לדשבורד), בלי נתונים שמורים של דפים */
+    static void wipeAdmin(android.content.Context c) {
+        Prefs.setAdmin(c, "");
+        try { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); cm.removeAllCookies(null); cm.flush(); } catch (Exception e) { /* אין */ }
+        try { android.webkit.WebStorage.getInstance().deleteAllData(); } catch (Exception e) { /* אין */ }
+        try { for (java.io.File f : c.getFilesDir().listFiles()) if (f.getName().startsWith("shell-") || f.getName().startsWith("page-")) f.delete(); } catch (Exception e) { /* אין */ } // עותקי הדפים השמורים
+        try { android.webkit.WebView w = new android.webkit.WebView(c); w.clearCache(true); w.destroy(); } catch (Exception e) { /* אין */ }
+    }
     static final String JOIN = "https://isrnb.duckdns.org/join";
     private void show() {
         if (wantJoin) { wantJoin = false; openWeb(JOIN); return; }
@@ -628,6 +636,8 @@ public class MainActivity extends Activity {
         /** 🛡️ 26/11 (הבעלים: "האפליקציה צריכה לדעת שאני המנהל תמיד"): הדף נותן את קישור הדשבורד רק לבעלים – נשמר כמצב מנהל לבד */
         @JavascriptInterface public void setDash(String u) { if (!ok() || !Prefs.isDash(u) || u.equals(Prefs.admin(MainActivity.this))) return;
             Prefs.setAdmin(MainActivity.this, u); if (!Prefs.carScreen(MainActivity.this)) Prefs.setAdminView(MainActivity.this, true); LocalEngine.log("🛡️ מצב מנהל נשמר לבד (קישור הבעלים)"); }
+        /** 🔒 30/11: כניסה של מי שאינו הבעלים (דף הכניסה עם מספר טלפון) – מוחק מצב מנהל וכל כניסה שמורה לדשבורד במכשיר */
+        @JavascriptInterface public void clearAdmin() { if (!ok()) return; runOnUiThread(() -> wipeAdmin(MainActivity.this)); }
         @JavascriptInterface public boolean newKey() { return Migrate.onNewKey(MainActivity.this); }
         @JavascriptInterface public void migrate() { if (!ok()) return; java.util.function.Consumer<String> say = (m) -> runOnUiThread(() -> { if (web != null) web.evaluateJavascript("window.__gaMig && __gaMig(" + org.json.JSONObject.quote(m) + ")", null); });
             if (Prefs.carScreen(MainActivity.this)) Migrate.runCar(MainActivity.this, say); else Migrate.runPhone(MainActivity.this, say); }

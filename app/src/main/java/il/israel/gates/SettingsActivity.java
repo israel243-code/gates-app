@@ -274,7 +274,7 @@ public class SettingsActivity extends Activity {
         Ui.note(this, acc, phoneLogin ? "✅ מחובר עם מספר טלפון. המכשיר נשאר מחובר עד שמנתקים." : "מחובר עם קישור ישן. מומלץ להתחבר עם מספר הטלפון – בלי קישורים.");
         Ui.button(this, acc, phoneLogin ? "🔄 החלף משתמש (מספר אחר)" : "📱 התחבר עם מספר טלפון", !phoneLogin, v -> join());
         Ui.button(this, acc, "🚪 התנתק מהמכשיר הזה", false, v -> {
-            Prefs.setUrl(this, ""); Prefs.setAdmin(this, "");
+            Prefs.setUrl(this, ""); MainActivity.wipeAdmin(this);
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
             finish();
         });
@@ -339,6 +339,7 @@ public class SettingsActivity extends Activity {
 
     /** 📱 30/11: פותח את דף הכניסה עם מספר טלפון (באפליקציה) */
     private void join() {
+        MainActivity.wipeAdmin(this); // הבעלים יקבל שוב את הדשבורד מיד אחרי הקוד
         MainActivity.wantJoin = true;
         startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
         finish();
