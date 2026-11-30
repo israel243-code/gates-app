@@ -525,6 +525,7 @@ public class MainActivity extends Activity {
     volatile String siteHost = null, pageHost = ""; // 🔒 A4 (21/11): הגשר פועל רק כשהדף הראשי הוא מהאתר שלנו
     class Bridge {
         private boolean ok() { return siteHost != null && siteHost.equals(pageHost); }
+        private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
         @JavascriptInterface public void openSettings() { if (!ok()) return; runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SettingsActivity.class))); }
         @JavascriptInterface public boolean broadcasting() { return LocService.running; }
         @JavascriptInterface public String state() { return LocService.state; }
@@ -532,6 +533,35 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void stop() { if (!ok()) return; runOnUiThread(() -> LocService.stop(MainActivity.this)); }
         @JavascriptInterface public String cars() { return String.valueOf(Prefs.cars(MainActivity.this).size()); }
         @JavascriptInterface public boolean auto() { return Prefs.auto(MainActivity.this); }
+        /** 🧭 30/11: מסלול ההגדרה בדף השערים – מצב כל מה שצריך לפתיחה אוטומטית (כמו מסך ההגדרות) */
+        @JavascriptInterface public String setup() {
+            int v = android.os.Build.VERSION.SDK_INT; boolean car = Prefs.carScreen(MainActivity.this);
+            boolean fine = has(Manifest.permission.ACCESS_FINE_LOCATION), bg = v < 29 || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+            boolean bt = car || v < 31 || has(Manifest.permission.BLUETOOTH_CONNECT), nt = v < 33 || has(Manifest.permission.POST_NOTIFICATIONS);
+            boolean batt = getSystemService(android.os.PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+            return "{\"fine\":" + fine + ",\"bg\":" + bg + ",\"bt\":" + bt + ",\"nt\":" + nt + ",\"batt\":" + batt + ",\"cars\":" + Prefs.cars(MainActivity.this).size() + ",\"auto\":" + Prefs.auto(MainActivity.this) + ",\"car\":" + car + "}";
+        }
+        /** 🧭 תיקון של פריט אחד מהרשימה */
+        @JavascriptInterface public void fix(String w) {
+            if (!ok() || w == null) return;
+            runOnUiThread(() -> {
+                int v = android.os.Build.VERSION.SDK_INT; boolean fine = has(Manifest.permission.ACCESS_FINE_LOCATION);
+                try {
+                    switch (w) {
+                        case "fine": requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 2); break;
+                        case "bg": if (!fine) requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 2);
+                            else if (v >= 30) { Toast.makeText(MainActivity.this, "בוחרים: מיקום ← \"לאפשר כל הזמן\"", Toast.LENGTH_LONG).show(); startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+                            else requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 3); break;
+                        case "bt": if (v >= 31) requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 1); break;
+                        case "nt": if (v >= 33) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4); break;
+                        case "batt": try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                            catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } break;
+                        case "auto": Prefs.setAuto(MainActivity.this, true); Toast.makeText(MainActivity.this, "✅ פתיחה אוטומטית הודלקה", Toast.LENGTH_SHORT).show(); break;
+                        default: startActivity(new Intent(MainActivity.this, SettingsActivity.class)); // "car" – בחירת הבלוטות' של הרכב
+                    }
+                } catch (Exception e) { startActivity(new Intent(MainActivity.this, SettingsActivity.class)); }
+            });
+        }
         @JavascriptInterface public String lastFix() { long a = (System.currentTimeMillis() - LocService.lastAt) / 1000; return LocService.lastAt == 0 || !LocService.running ? "" : "{\"lat\":" + LocService.lastLat + ",\"lon\":" + LocService.lastLon + ",\"age\":" + a + "}"; }
         @JavascriptInterface public boolean carScreen() { return Prefs.carScreen(MainActivity.this); }
         @JavascriptInterface public void pairScan() { if (!ok()) return; runOnUiThread(() -> Pair.scan(MainActivity.this)); }
