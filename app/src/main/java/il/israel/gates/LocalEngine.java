@@ -30,6 +30,7 @@ final class LocalEngine {
     private final Map<String, Double> prev = new HashMap<>();
     private boolean firstFix = true; // המיקום הראשון בשידור הזה (נבדק מול השערים)
     private final Map<String, Long> lastOpen = new HashMap<>();
+    private final Map<String, Boolean> armed = new HashMap<>(); // 🔁 30/11: יצא מאזור השער מאז הפתיחה האחרונה → חזרה פותחת מיד
     private final Map<String, Long> okAt = new HashMap<>(), stuckSent = new HashMap<>();
     private final java.util.List<double[]> track = new java.util.ArrayList<>();
     String state = "";
@@ -149,6 +150,9 @@ final class LocalEngine {
             if (dist < 1500 && (was == null || Math.abs(was - dist) > 15)) log(g + ": " + Math.round(dist) + " מ׳" + (dist <= radius ? " (בתוך " + Math.round(radius) + ")" : ""));
             JSONArray zone = my != null && my.optJSONArray("zone") != null ? my.optJSONArray("zone") : d.optJSONArray("zone"); // 📐 אזור במקום עיגול (18/11)
             boolean outside = zone != null && zone.length() >= 3 ? !inZone(lat, lon, zone) : dist > radius;
+            double far = radius;
+            if (zone != null && zone.length() >= 3) { far = 0; for (int k = 0; k < zone.length(); k++) { JSONArray zp = zone.optJSONArray(k); if (zp != null) far = Math.max(far, meters(zp.optDouble(0), zp.optDouble(1), glat, glon)); } }
+            if (dist > far + 40) armed.put(g, true);                                       // יצא מהאזור (+40 מ׳ נגד קפיצות GPS)
             Long pu = pendingUntil.get(g); boolean pend = pu != null && pu > now;      // 📵 22/11: פתיחה שנכשלה בלי אינטרנט – ניסיון חוזר עד דקה, גם בלי "מתקרבים"
             if (pu != null && !pend) { pendingUntil.remove(g); log("⌛ " + g + ": התקשורת לא חזרה תוך 3 דקות – הפתיחה בוטלה"); }
             if (pend && dist > Math.max(radius * 2, 400)) { pendingUntil.remove(g); pend = false; log("⌛ " + g + ": התרחקת מהשער לפני שחזרה התקשורת – הפתיחה בוטלה"); } // 26/11: לא לפתוח כשכבר רחוק
@@ -156,7 +160,10 @@ final class LocalEngine {
             if (startNear) log("🚗 השידור התחיל ליד " + g + " (" + Math.round(dist) + " מ׳) – פותח מיד");
             if (!pend && !startNear && (outside || was == null || dist > was - 3)) continue; // מחוץ לרדיוס / לאזור, או לא מתקרבים
             Long lo = lastOpen.get(g);
-            if (lo != null && now - lo < gap * 60000) continue;                           // נפתח לאחרונה
+            boolean back = Boolean.TRUE.equals(armed.get(g)) && (lo == null || now - lo > 45000);
+            if (lo != null && now - lo < gap * 60000 && !back) continue;                  // נפתח לאחרונה (אלא אם יצא מהאזור וחזר)
+            if (back && lo != null && now - lo < gap * 60000) log("🔁 " + g + ": יצאת מהאזור וחזרת – פותח בלי לחכות");
+            armed.remove(g);
             lastOpen.put(g, now);
             log("➡️ שולח פתיחה: " + g + " (" + Math.round(dist) + " מ׳)");
             int code; String body = "";
