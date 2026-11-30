@@ -101,7 +101,11 @@ public class MainActivity extends Activity {
         return g ? Prefs.url(this) : null;
     }
 
+    /** 📱 30/11: כניסה / החלפת משתמש עם מספר טלפון + קוד בוואטסאפ (מההגדרות) */
+    static boolean wantJoin = false;
+    static final String JOIN = "https://isrnb.duckdns.org/join";
     private void show() {
+        if (wantJoin) { wantJoin = false; openWeb(JOIN); return; }
         if (startUrl() == null) { onboarding(); return; }
         if (Prefs.valid(Prefs.url(this)) && getSharedPreferences("gates", MODE_PRIVATE).getBoolean("firstSettings", true)) {
             getSharedPreferences("gates", MODE_PRIVATE).edit().putBoolean("firstSettings", false).apply();
@@ -223,10 +227,10 @@ public class MainActivity extends Activity {
         sv.addView(root);
         root.addView(Ui.hero(this, "🚪 שערים", "השערים נפתחים לבד כשמתקרבים"));
         LinearLayout k0 = Ui.card(this, root, "📱 כניסה עם מספר טלפון");
-        Ui.note(this, k0, "הוזמנת עם מספר הטלפון שלך? מקבלים קוד בוואטסאפ ונכנסים – בלי קישור.");
+        Ui.note(this, k0, "מקלידים את מספר הטלפון, מקבלים קוד בוואטסאפ ונכנסים. פעם אחת בלבד – המכשיר נשאר מחובר.");
         Ui.button(this, k0, "📱 כניסה עם מספר טלפון", true, v -> openWeb("https://isrnb.duckdns.org/join"));
-        LinearLayout k = Ui.card(this, root, "או עם קישור");
-        Ui.note(this, k, "כדי להתחיל צריך קישור אישי. מקבלים אותו בוואטסאפ ממי שנותן לך גישה לשערים.");
+        LinearLayout k = Ui.card(this, root, "יש לך קישור ישן?");
+        Ui.note(this, k, "עדיף להיכנס עם מספר הטלפון. קישור אישי שקיבלת בעבר עדיין עובד בינתיים.");
         Ui.step(this, k, 1, false, "לוחצים על הקישור בוואטסאפ", "ובוחרים לפתוח עם \"שערים\"", null, null);
         Ui.step(this, k, 2, false, "או מדביקים אותו כאן", null, null, null);
         EditText e = new EditText(this);

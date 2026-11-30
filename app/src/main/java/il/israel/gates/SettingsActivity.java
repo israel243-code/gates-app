@@ -253,16 +253,9 @@ public class SettingsActivity extends Activity {
         // --- מצב מנהל ---
         LinearLayout adm = Ui.card(this, root, "🛡️ מצב מנהל (לבעלים)");
         if (car) adm.setVisibility(View.GONE);
-        if (!Prefs.isDash(Prefs.admin(this))) {
-            Ui.note(this, adm, "שלח לבוט \"דשבורד\", העתק את הקישור ולחץ כאן. האפליקציה תציג את הדשבורד המלא; הכניסה בקוד מוואטסאפ.");
-            Ui.button(this, adm, "📋 הדבק קישור דשבורד", false, v -> {
-                android.content.ClipboardManager cm = getSystemService(android.content.ClipboardManager.class);
-                CharSequence t = cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0 ? cm.getPrimaryClip().getItemAt(0).coerceToText(this) : null;
-                String s = t == null ? "" : t.toString().trim().replaceAll("(?s)^.*?(https://\\S+).*$", "$1");
-                if (!Prefs.isDash(s)) { android.widget.Toast.makeText(this, "בלוח אין קישור דשבורד", android.widget.Toast.LENGTH_LONG).show(); return; }
-                Prefs.setAdmin(this, s); Prefs.setAdminView(this, true);
-                startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)); finish();
-            });
+        if (!Prefs.isDash(Prefs.admin(this))) { // 📱 30/11: בלי הדבקת קישור – כניסה עם המספר שלך
+            Ui.note(this, adm, "נכנסים עם מספר הטלפון הראשי שלך וקוד בוואטסאפ – והדשבורד נפתח כאן.");
+            Ui.button(this, adm, "📱 כניסה עם מספר הטלפון", true, v -> join());
         } else {
             Ui.note(this, adm, Prefs.adminView(this) ? "המסך הראשי: הדשבורד המלא." : "המסך הראשי: דף השערים.");
             Ui.button(this, adm, Prefs.adminView(this) ? "🚪 עבור לדף השערים" : "🛡️ עבור לדשבורד", false, v -> {
@@ -275,11 +268,13 @@ public class SettingsActivity extends Activity {
             });
         }
 
-        // --- 4. קישור ---
-        LinearLayout link = Ui.card(this, root, "🔗 הקישור האישי");
-        Ui.note(this, link, "קיבלת קישור חדש? פשוט לחץ עליו בוואטסאפ ובחר \"שערים\".");
-        Ui.button(this, link, "החלף קישור", false, v -> {
-            Prefs.setUrl(this, "");
+        // --- 4. החשבון (30/11: כניסה עם מספר טלפון במקום קישור) ---
+        boolean phoneLogin = String.valueOf(Uri.parse(Prefs.url(this)).getQueryParameter("t")).startsWith("s_");
+        LinearLayout acc = Ui.card(this, root, "👤 החשבון");
+        Ui.note(this, acc, phoneLogin ? "✅ מחובר עם מספר טלפון. המכשיר נשאר מחובר עד שמנתקים." : "מחובר עם קישור ישן. מומלץ להתחבר עם מספר הטלפון – בלי קישורים.");
+        Ui.button(this, acc, phoneLogin ? "🔄 החלף משתמש (מספר אחר)" : "📱 התחבר עם מספר טלפון", !phoneLogin, v -> join());
+        Ui.button(this, acc, "🚪 התנתק מהמכשיר הזה", false, v -> {
+            Prefs.setUrl(this, ""); Prefs.setAdmin(this, "");
             startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
             finish();
         });
@@ -340,5 +335,12 @@ public class SettingsActivity extends Activity {
         LocalEngine.log("♿ ניסיון לפתוח נגישות – דרך " + (n + 1));
         try { startActivity(ways[n].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
         catch (Exception e) { LocalEngine.log("♿ דרך " + (n + 1) + " לא קיימת ברכב (" + e.getClass().getSimpleName() + ")"); if (depth < ways.length - 1) accTry(depth + 1); }
+    }
+
+    /** 📱 30/11: פותח את דף הכניסה עם מספר טלפון (באפליקציה) */
+    private void join() {
+        MainActivity.wantJoin = true;
+        startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        finish();
     }
 }
