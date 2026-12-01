@@ -32,14 +32,18 @@ final class AutoStart {
     }
 
     /** אחרי כל עדכון (פעם אחת לכל גרסה, עד 3 ניסיונות בהפרש 2 דקות) – מ-WakeAccess כשהשירות מתחבר */
+    private static volatile boolean scheduled = false;
     static void afterUpdate(final AccessibilityService s) {
         if (!Prefs.carScreen(s)) return;
         final SharedPreferences sp = s.getSharedPreferences("gates", Context.MODE_PRIVATE);
         final int ver = Updater.current(s);
         if (sp.getInt("asVer", 0) == ver) return; // כבר מותר בגרסה הזו
         if (sp.getInt("asTryVer", 0) != ver) sp.edit().putInt("asTryVer", ver).putInt("asTries", 0).apply();
-        if (sp.getInt("asTries", 0) >= 3 || System.currentTimeMillis() - sp.getLong("asTryAt", 0) < 120000) return;
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> start(s, "אחרי עדכון"), 20000);
+        if (sp.getInt("asTries", 0) >= 3) return;
+        // 1/12: ניסיון אחרון לפני פחות מ-2 דק' – לא לוותר, לנסות כשיעברו (קודם: return, ואחרי המעבר לחתימה החדשה זה לא נדלק בכלל)
+        long wait = Math.max(20000, 120000 - (System.currentTimeMillis() - sp.getLong("asTryAt", 0)));
+        if (scheduled) return; scheduled = true;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> { scheduled = false; if (sp.getInt("asVer", 0) != Updater.current(s)) start(s, "אחרי עדכון"); }, wait);
     }
 
     /** מריץ ברקע; מחזיר false אם כבר רץ */

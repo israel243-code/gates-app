@@ -89,7 +89,7 @@ final class Migrate {
                 String k = it.next(); JSONObject t = o.getJSONObject(k);
                 if (t.has("b")) ed.putBoolean(k, t.getBoolean("b")); else if (t.has("i")) ed.putInt(k, t.getInt("i")); else if (t.has("l")) ed.putLong(k, t.getLong("l")); else if (t.has("f")) ed.putFloat(k, (float) t.getDouble("f")); else if (t.has("s")) ed.putString(k, t.getString("s"));
             }
-            ed.remove("asVer").remove("devVer").remove("devAt").commit(); // בהתקנה החדשה – להדליק שוב הפעלה אוטומטית ומצב מפתחים
+            ed.remove("asVer").remove("asTryVer").remove("asTries").remove("asTryAt").remove("devVer").remove("devAt").commit(); // 1/12: גם מצב הניסיונות – אחרת "ניסיון לפני 50 שנ'" מהאפליקציה הישנה חסם את ההדלקה // בהתקנה החדשה – להדליק שוב הפעלה אוטומטית ומצב מפתחים
             if (!Prefs.valid(Prefs.url(c))) Prefs.setUrl(c, "");
             if (!Prefs.isDash(Prefs.admin(c))) c.getSharedPreferences("gates", Context.MODE_PRIVATE).edit().putString("admin", "").commit();
             LocalEngine.log("🔐 ההגדרות הועברו מהאפליקציה הקודמת (חתימה חדשה)");

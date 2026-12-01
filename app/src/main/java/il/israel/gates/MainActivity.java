@@ -821,6 +821,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (WakeAccess.inst != null) AutoStart.afterUpdate(WakeAccess.inst); // 1/12: גם בפתיחת האפליקציה – אם שירות הנגישות התחבר לפני שהגרסה הוחלפה
         CarCheck.run(this, "בפתיחת האפליקציה"); // רכב מחובר אבל לא משדר – מתחילים
         if (getIntent() != null && getIntent().getBooleanExtra("minimize", false)) { getIntent().removeExtra("minimize"); moveTaskToBack(true); } // 24/11: נפתחה ברקע בהתנעה – חוזרים לרקע
         if (Prefs.carScreen(this)) { // 24/11 (הבעלים): האפליקציה מבקשת בעצמה "פעולה ברקע" – בלי זה BYD עוצרת אותה בכיבוי והיא לא מתחילה לבד בהתנעה
