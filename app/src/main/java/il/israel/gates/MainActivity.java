@@ -108,7 +108,7 @@ public class MainActivity extends Activity {
         Prefs.setAdmin(c, "");
         try { android.webkit.CookieManager cm = android.webkit.CookieManager.getInstance(); cm.removeAllCookies(null); cm.flush(); } catch (Exception e) { /* אין */ }
         try { android.webkit.WebStorage.getInstance().deleteAllData(); } catch (Exception e) { /* אין */ }
-        try { for (java.io.File f : c.getFilesDir().listFiles()) if (f.getName().startsWith("shell-") || f.getName().startsWith("page-")) f.delete(); } catch (Exception e) { /* אין */ } // עותקי הדפים השמורים
+        try { for (java.io.File f : c.getFilesDir().listFiles()) if (f.getName().startsWith("shell-") || f.getName().startsWith("page-") || f.getName().startsWith("good-")) f.delete(); } catch (Exception e) { /* אין */ } // עותקי הדפים השמורים
         try { android.webkit.WebView w = new android.webkit.WebView(c); w.clearCache(true); w.destroy(); } catch (Exception e) { /* אין */ }
     }
     static final String JOIN = "https://isrnb.duckdns.org/join";
@@ -324,6 +324,7 @@ public class MainActivity extends Activity {
             java.util.Map<String, String> hd = r.getRequestHeaders(); String acc = hd == null ? null : hd.get("Accept");
             if (acc == null || acc.indexOf("text/html") < 0 || hd.containsKey("Range") || !shellUrl(r.getUrl())) return null;
             String url = r.getUrl().toString(); java.io.File f = shellFile(url);
+            if (useGood.remove(url) != null) { java.io.File g = goodFile(url); if (g != null && g.exists()) { goodNow.add(url); java.util.Map<String, String> gh = new java.util.HashMap<>(); gh.put("Cache-Control", "no-store"); return new android.webkit.WebResourceResponse("text/html", "utf-8", 200, "OK", gh, new java.io.FileInputStream(g)); } } // 🩹 1/12: העותק האחרון שעבד
             refreshShell(url, r.isForMainFrame() ? 0 : 60000);
             if (f == null || !f.exists()) return null; // פעם ראשונה – מהשרת כרגיל (והעותק נשמר ברקע)
             java.util.Map<String, String> rh = new java.util.HashMap<>(); rh.put("Cache-Control", "no-store");
@@ -496,13 +497,27 @@ public class MainActivity extends Activity {
     }
     android.widget.FrameLayout webRoot;
     private long lastAutoReload = 0;
+    private boolean servedGood = false;
+    private final java.util.Set<String> goodNow = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.Map<String, Integer> useGood = new java.util.concurrent.ConcurrentHashMap<>();
+    private java.io.File goodFile(String url) { java.io.File f = pageFile(url); return f == null ? null : new java.io.File(getFilesDir(), "good-" + f.getName()); }
     /** 🩹 1/12: הדשבורד / דף השערים מסמנים __uiOk בסוף הסקריפט הראשי. אם הדף ציפה לזה (__uiNeed) ולא הגיע – הדף נתקע (למשל עותק שבור) → טעינה מהשרת, לכל היותר פעם ב-2 דק' */
     private void checkStuck(final String url) {
         if (web == null || url == null || !url.contains("/gate/")) return;
         web.postDelayed(() -> {
             if (web == null || !url.equals(web.getUrl())) return;
-            web.evaluateJavascript("(window.__uiNeed&&!window.__uiOk)?1:0", r -> {
-                if ("1".equals(r) && online() && System.currentTimeMillis() - lastAutoReload > 120000) { lastAutoReload = System.currentTimeMillis(); hardReload("אוטומטית – הדף נתקע"); }
+            web.evaluateJavascript("window.__uiNeed?(window.__uiOk?2:1):0", r -> {
+                if ("2".equals(r)) { // הדף עבד – זה "העותק האחרון שעבד"
+                    if (goodNow.remove(url)) return; // מה שמוצג עכשיו הוא העותק הטוב עצמו – לא לדרוס אותו בעותק השבור
+                    servedGood = false;
+                    try { java.io.File f = shellFile(url), g = goodFile(url); if (f != null && g != null && f.exists()) java.nio.file.Files.copy(f.toPath(), g.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); } catch (Exception e) { /* בלי */ }
+                    return;
+                }
+                if (!"1".equals(r) || System.currentTimeMillis() - lastAutoReload < 120000) return;
+                lastAutoReload = System.currentTimeMillis();
+                java.io.File g = goodFile(url);
+                if (g != null && g.exists() && !servedGood) { servedGood = true; useGood.put(url, 1); LocalEngine.log("🩹 הדף נתקע – חוזר לעותק האחרון שעבד"); web.loadUrl(url); }
+                else { servedGood = false; hardReload("אוטומטית – הדף נתקע"); }
             });
         }, 7000);
     }
