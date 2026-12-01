@@ -386,7 +386,7 @@ public class MainActivity extends Activity {
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return fastPage(r); } // ⚡ 25/11
             @Override
-            public void onPageFinished(WebView v, String url) { if (!savedShown) savePage(url); if (slideDir != 0) slideEnd(); }
+            public void onPageFinished(WebView v, String url) { if (!savedShown) savePage(url); if (slideDir != 0) slideEnd(); checkStuck(url); }
             @Override
             public void onPageCommitVisible(WebView v, String url) { if (slideDir != 0) v.postDelayed(MainActivity.this::slideEnd, 60); } // 🎞️ הדף החדש מוכן לתצוגה
             @Override
@@ -483,11 +483,39 @@ public class MainActivity extends Activity {
         root.addView(web, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         cover = new android.widget.ImageView(this); cover.setVisibility(View.GONE); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_XY); cover.setElevation(8);
         root.addView(cover, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // 🔄 1/12 (הבעלים: "כפתור טעינה וריענון שמופיע תמיד ללא תלות בשרת"): כפתור של האפליקציה עצמה, מעל הדף – עובד גם כשהדף שבור
+        TextView rb = new TextView(this); rb.setText("⟳"); rb.setTextSize(22); rb.setTextColor(Color.WHITE); rb.setGravity(Gravity.CENTER); rb.setAlpha(0.55f); rb.setElevation(12);
+        android.graphics.drawable.GradientDrawable rbg = new android.graphics.drawable.GradientDrawable(); rbg.setShape(android.graphics.drawable.GradientDrawable.OVAL); rbg.setColor(Color.parseColor("#2563eb")); rb.setBackground(rbg);
+        rb.setContentDescription("טען מחדש מהשרת");
+        rb.setOnClickListener(x -> { Toast.makeText(this, "🔄 טוען מחדש מהשרת", Toast.LENGTH_SHORT).show(); hardReload("בכפתור"); });
+        android.widget.FrameLayout.LayoutParams rlp = new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.LEFT | Gravity.CENTER_VERTICAL); rlp.leftMargin = Ui.dp(this, 4);
+        root.addView(rb, rlp);
         setContentView(root);
         applyChrome();
         web.loadUrl(start);
     }
     android.widget.FrameLayout webRoot;
+    private long lastAutoReload = 0;
+    /** 🩹 1/12: הדשבורד / דף השערים מסמנים __uiOk בסוף הסקריפט הראשי. אם הדף ציפה לזה (__uiNeed) ולא הגיע – הדף נתקע (למשל עותק שבור) → טעינה מהשרת, לכל היותר פעם ב-2 דק' */
+    private void checkStuck(final String url) {
+        if (web == null || url == null || !url.contains("/gate/")) return;
+        web.postDelayed(() -> {
+            if (web == null || !url.equals(web.getUrl())) return;
+            web.evaluateJavascript("(window.__uiNeed&&!window.__uiOk)?1:0", r -> {
+                if ("1".equals(r) && online() && System.currentTimeMillis() - lastAutoReload > 120000) { lastAutoReload = System.currentTimeMillis(); hardReload("אוטומטית – הדף נתקע"); }
+            });
+        }, 7000);
+    }
+    /** טעינה מחדש מהשרת: מוחק את עותקי המבנה (shell-) ועוקף את המטמון של הדפדפן לטעינה הזו */
+    void hardReload(String why) {
+        if (web == null) return;
+        String u = web.getUrl(); if (u == null || u.startsWith("about:") || u.startsWith("data:")) return;
+        try { for (java.io.File f : getFilesDir().listFiles()) if (f.getName().startsWith("shell-")) f.delete(); } catch (Exception e) { /* אין */ }
+        shellAt.clear();
+        LocalEngine.log("🔄 טעינה מחדש מהשרת (" + why + ")");
+        if (online()) { savedShown = false; offlineShown = false; web.getSettings().setCacheMode(WebSettings.LOAD_NO_CACHE); web.postDelayed(() -> { if (web != null && online()) web.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT); }, 5000); }
+        web.loadUrl(u);
+    }
     /** 🌗 25/11: רקע הדף (מה שרואים רגע בין דפים), שורת המצב ומסגרת – לפי מצב התצוגה, בלי הבזק לבן בלילה */
     void applyChrome() {
         boolean d = Ui.dark(this); Ui.theme(this);
