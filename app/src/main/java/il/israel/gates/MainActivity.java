@@ -485,11 +485,34 @@ public class MainActivity extends Activity {
         cover = new android.widget.ImageView(this); cover.setVisibility(View.GONE); cover.setScaleType(android.widget.ImageView.ScaleType.FIT_XY); cover.setElevation(8);
         root.addView(cover, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // 🔄 1/12 (הבעלים: "כפתור טעינה וריענון שמופיע תמיד ללא תלות בשרת"): כפתור של האפליקציה עצמה, מעל הדף – עובד גם כשהדף שבור
-        TextView rb = new TextView(this); rb.setText("⟳"); rb.setTextSize(22); rb.setTextColor(Color.WHITE); rb.setGravity(Gravity.CENTER); rb.setAlpha(0.55f); rb.setElevation(12);
+        // 1/12 (צילום מהבעלים: "הסימונים אחד על השני" – ישב על כפתורי המפה): פינה שמאלית תחתונה, קטן ושקוף יותר, וגרירה באצבע (המיקום נשמר)
+        TextView rb = new TextView(this); rb.setText("⟳"); rb.setTextSize(18); rb.setTextColor(Color.WHITE); rb.setGravity(Gravity.CENTER); rb.setAlpha(0.4f); rb.setElevation(12);
         android.graphics.drawable.GradientDrawable rbg = new android.graphics.drawable.GradientDrawable(); rbg.setShape(android.graphics.drawable.GradientDrawable.OVAL); rbg.setColor(Color.parseColor("#2563eb")); rb.setBackground(rbg);
         rb.setContentDescription("טען מחדש מהשרת");
         rb.setOnClickListener(x -> { Toast.makeText(this, "🔄 טוען מחדש מהשרת", Toast.LENGTH_SHORT).show(); hardReload("בכפתור"); });
-        android.widget.FrameLayout.LayoutParams rlp = new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.LEFT | Gravity.CENTER_VERTICAL); rlp.leftMargin = Ui.dp(this, 4);
+        android.widget.FrameLayout.LayoutParams rlp = new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34), Gravity.LEFT | Gravity.BOTTOM); rlp.leftMargin = Ui.dp(this, 6); rlp.bottomMargin = Ui.dp(this, 14);
+        android.content.SharedPreferences rbp = getSharedPreferences("gates", MODE_PRIVATE);
+        rb.setTranslationX(rbp.getFloat("rbX", 0f)); rb.setTranslationY(rbp.getFloat("rbY", 0f));
+        final float[] rbd = new float[5]; // x0, y0, tx0, ty0, moved
+        rb.setOnTouchListener((v, e) -> {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN: rbd[0] = e.getRawX(); rbd[1] = e.getRawY(); rbd[2] = v.getTranslationX(); rbd[3] = v.getTranslationY(); rbd[4] = 0; v.setAlpha(0.8f); return true;
+                case android.view.MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - rbd[0], dy = e.getRawY() - rbd[1];
+                    if (rbd[4] == 0 && Math.hypot(dx, dy) < Ui.dp(this, 8)) return true;
+                    rbd[4] = 1;
+                    View p = (View) v.getParent(); int m = Ui.dp(this, 4);
+                    float minX = -v.getLeft() + m, maxX = p.getWidth() - v.getRight() - m, minY = -v.getTop() + m, maxY = p.getHeight() - v.getBottom() - m;
+                    v.setTranslationX(Math.max(minX, Math.min(maxX, rbd[2] + dx))); v.setTranslationY(Math.max(minY, Math.min(maxY, rbd[3] + dy)));
+                    return true; }
+                case android.view.MotionEvent.ACTION_UP:
+                    v.setAlpha(0.4f);
+                    if (rbd[4] == 1) rbp.edit().putFloat("rbX", v.getTranslationX()).putFloat("rbY", v.getTranslationY()).apply(); else v.performClick();
+                    return true;
+                case android.view.MotionEvent.ACTION_CANCEL: v.setAlpha(0.4f); return true;
+            }
+            return false;
+        });
         root.addView(rb, rlp);
         setContentView(root);
         applyChrome();
