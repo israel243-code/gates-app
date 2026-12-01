@@ -52,9 +52,18 @@ final class Migrate {
     }
 
     static void check(Context c, File apk, String fp, String what) throws Exception {
-        PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
-        if (pi == null || pi.signingInfo == null) throw new Exception(what + ": הקובץ לא תקין");
-        if (!fp.equals(certFp(pi))) throw new Exception(what + ": החתימה לא מתאימה למפתח החדש – עצרתי");
+        // 1/12: ברכב (אנדרואיד ישן) getPackageArchiveInfo לא ממלא signingInfo לקובץ – אז החתימה דרך GET_SIGNATURES (חתימת v1 בקובץ)
+        PackageManager pm = c.getPackageManager();
+        PackageInfo pi = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNING_CERTIFICATES);
+        String got = null;
+        if (pi != null && pi.signingInfo != null) got = certFp(pi);
+        else {
+            @SuppressWarnings("deprecation") PackageInfo p1 = pm.getPackageArchiveInfo(apk.getPath(), PackageManager.GET_SIGNATURES);
+            if (p1 != null && p1.signatures != null && p1.signatures.length == 1) { byte[] d = MessageDigest.getInstance("SHA-256").digest(p1.signatures[0].toByteArray()); StringBuilder b = new StringBuilder(); for (byte x : d) b.append(String.format("%02x", x)); got = b.toString(); }
+            LocalEngine.log("🔐 בדיקת " + what + ": אנדרואיד " + android.os.Build.VERSION.SDK_INT + ", קובץ " + (apk.length() / 1024) + "KB, " + (pi == null ? "לא נקרא" : "בלי signingInfo") + (got == null ? ", גם בדרך הישנה לא" : ", נבדק בדרך הישנה"));
+        }
+        if (got == null) throw new Exception(what + ": הקובץ לא תקין (" + (apk.length() / 1024) + "KB)");
+        if (!fp.equals(got)) throw new Exception(what + ": החתימה לא מתאימה למפתח החדש – עצרתי");
     }
 
     /** כל ההגדרות של האפליקציה (קובץ gates) כטקסט – להעברה לאפליקציה החדשה */
