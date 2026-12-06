@@ -491,6 +491,8 @@ public class MainActivity extends Activity {
         rb.setContentDescription("טען מחדש מהשרת");
         rb.setOnClickListener(x -> { Toast.makeText(this, "🔄 טוען מחדש מהשרת", Toast.LENGTH_SHORT).show(); hardReload("בכפתור"); });
         android.widget.FrameLayout.LayoutParams rlp = new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34), Gravity.LEFT | Gravity.BOTTOM); rlp.leftMargin = Ui.dp(this, 6); rlp.bottomMargin = Ui.dp(this, 14);
+        // 6/12 (צילום מהבעלים: הכפתור ישב על "עבודה" בשורת הלשוניות בטלפון): בטלפון – מעל שורת הלשוניות; מיקום ישן שנשמר בטלפון מתאפס פעם אחת
+        if (!Prefs.carScreen(this)) { rlp.bottomMargin = Ui.dp(this, 96); android.content.SharedPreferences r0 = getSharedPreferences("gates", MODE_PRIVATE); if (!r0.getBoolean("rbFix612", false)) r0.edit().remove("rbX").remove("rbY").putBoolean("rbFix612", true).apply(); }
         android.content.SharedPreferences rbp = getSharedPreferences("gates", MODE_PRIVATE);
         rb.setTranslationX(rbp.getFloat("rbX", 0f)); rb.setTranslationY(rbp.getFloat("rbY", 0f));
         final float[] rbd = new float[5]; // x0, y0, tx0, ty0, moved
