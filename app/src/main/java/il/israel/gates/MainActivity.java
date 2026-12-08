@@ -515,7 +515,8 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        root.addView(rb, rlp);
+        // 8/12 (הבעלים: "ביקשתי כמה פעמים שתעיף את זה"): הכפתור הצף הוסר – הרענון רק בכפתור ⟳ למעלה בדף (GatesApp.hardReload)
+        if (false) root.addView(rb, rlp);
         setContentView(root);
         applyChrome();
         web.loadUrl(start);
@@ -643,6 +644,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public String lastFix() { long a = (System.currentTimeMillis() - LocService.lastAt) / 1000; return LocService.lastAt == 0 || !LocService.running ? "" : "{\"lat\":" + LocService.lastLat + ",\"lon\":" + LocService.lastLon + ",\"age\":" + a + "}"; }
+        @JavascriptInterface public void hardReload() { if (!ok()) return; runOnUiThread(() -> MainActivity.this.hardReload("כפתור למעלה")); } // ⟳ 8/12: טעינה מלאה מהשרת מהכפתור בדף
         @JavascriptInterface public boolean carScreen() { return Prefs.carScreen(MainActivity.this); }
         @JavascriptInterface public void pairScan() { if (!ok()) return; runOnUiThread(() -> Pair.scan(MainActivity.this)); }
         @JavascriptInterface public void checkUpdate() { if (!ok()) return; runOnUiThread(() -> Updater.check(MainActivity.this, false)); }
