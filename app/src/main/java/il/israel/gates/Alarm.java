@@ -498,6 +498,33 @@ final class Alarm {
             }
         }
 
+        /** 13/12 (הבעלים: "כל שינוי מקפיץ למעלה"): אחרי בנייה מחדש חוזרים לאותו מקום בגלילה, וכל כרטיס מתקפל */
+        private ScrollView cur;
+        private static final java.util.HashMap<String, Boolean> OPEN = new java.util.HashMap<>();
+        private void show(ScrollView sv) {
+            final int y = cur != null ? cur.getScrollY() : 0;
+            cur = sv; setContentView(sv);
+            sv.post(() -> sv.scrollTo(0, y));
+        }
+        /** כרטיס מתקפל: לחיצה על הכותרת פותחת / סוגרת (נשמר כל עוד האפליקציה פתוחה) */
+        private LinearLayout fold(LinearLayout root, String key, String title, boolean def) {
+            boolean open = OPEN.containsKey(key) ? OPEN.get(key) : def;
+            LinearLayout k = Ui.card(this, root, (open ? "▾  " : "◂  ") + title);
+            final TextView t = (TextView) k.getChildAt(0);
+            final LinearLayout body = new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL);
+            body.setVisibility(open ? View.VISIBLE : View.GONE);
+            if (!open) t.setPadding(0, 0, 0, 0);
+            k.addView(body);
+            t.setOnClickListener(v -> {
+                boolean o = body.getVisibility() != View.VISIBLE;
+                OPEN.put(key, o);
+                body.setVisibility(o ? View.VISIBLE : View.GONE);
+                t.setText((o ? "▾  " : "◂  ") + title);
+                t.setPadding(0, 0, 0, o ? Ui.dp(this, 8) : 0);
+            });
+            return body;
+        }
+
         private void build() {
             SharedPreferences p = sp(this);
             ScrollView sv = new ScrollView(this); sv.setBackgroundColor(Ui.BG);
@@ -509,7 +536,7 @@ final class Alarm {
 
             // --- הקוד ---
             boolean hc = hasCode(this);
-            LinearLayout kc = Ui.card(this, root, hc ? "🔑 קוד הביטול · מוגדר" : "🔑 קודם – קוד ביטול סודי");
+            LinearLayout kc = fold(root, "code", hc ? "🔑 קוד הביטול · מוגדר" : "🔑 קודם – קוד ביטול סודי", !hc);
             Ui.note(this, kc, "לפחות " + MIN_CODE + " ספרות. נשמר רק בטלפון (מוצפן), ואין דרך לשחזר אותו – כדאי לרשום אותו בצד. גם כשבחרת טביעת אצבע, הקוד הוא הגיבוי אם החיישן לא זמין.");
             final EditText old = hc ? field(kc, "הקוד הנוכחי") : null;
             final EditText c1 = field(kc, hc ? "קוד חדש" : "קוד סודי"), c2 = field(kc, "שוב, לאימות");
@@ -521,10 +548,10 @@ final class Alarm {
                 if (!a.equals(z)) { km.setText("❌ שני הקודים לא זהים"); return; }
                 setCode(this, a); km.setText("✅ הקוד נשמר"); build();
             });
-            if (!hc) { setContentView(sv); return; }
+            if (!hc) { show(sv); return; }
 
             // --- השעה ---
-            LinearLayout tc = Ui.card(this, root, "🕖 מתי");
+            LinearLayout tc = fold(root, "when", "🕖 מתי · " + String.format("%02d:%02d", p.getInt("alH", 7), p.getInt("alM", 0)) + (p.getBoolean("alOn", false) ? "" : " · כבוי"), true);
             TextView big = Ui.text(this, String.format("%02d:%02d", p.getInt("alH", 7), p.getInt("alM", 0)), 48, Ui.INK, true);
             big.setGravity(Gravity.CENTER); tc.addView(big);
             big.setOnClickListener(v -> pickTime());
@@ -554,14 +581,14 @@ final class Alarm {
             sc.addView(Ui.text(this, summary(this), 14, Ui.INK, false));
 
             int[] s1o = {10, 30, 60, 120, 180, 300, 600};
-            LinearLayout c1c = Ui.card(this, root, "1️⃣ רטט ראשון – בלבד");
+            LinearLayout c1c = fold(root, "s1", "1️⃣ רטט ראשון · " + dur(s1Sec(this)) + " · " + STOP[s1Stop(this)], false);
             row(c1c, "⏱️ אורך", dur(s1Sec(this)), () -> pickSec("אורך הרטט הראשון", s1o, "al1Sec", s1Sec(this), 5, 3600, false));
             row(c1c, "📳 סוג רטט", VIB[s1Vib(this)], () -> pickVib("al1Vib", s1Vib(this), s1Pow(this)));
             row(c1c, "💪 עוצמה", POW[s1Pow(this)], () -> pick("עוצמת הרטט", POW, s1Pow(this), i -> { p.edit().putInt("al1Pow", i).apply(); vibrate(pv, s1Vib(this) == 6 ? 1 : s1Vib(this), POW_A[i], false); }));
             row(c1c, "🛑 איך מכבים", STOP[s1Stop(this)], () -> pick("כיבוי בשלב הראשון", STOP, s1Stop(this), i -> p.edit().putInt("al1Stop", i).apply()));
 
             int[] s2o = {60, 180, 300, 600, 900, 1800};
-            LinearLayout c2c = Ui.card(this, root, "2️⃣ רטט + צלצול");
+            LinearLayout c2c = fold(root, "s2", "2️⃣ רטט + צלצול · " + (s2Min(this) == 0 ? "עד שמכבים" : dur(s2Min(this) * 60)) + " · " + STOP[s2Stop(this)], false);
             row(c2c, "⏱️ אורך", s2Min(this) == 0 ? "עד שמכבים (עד שעה)" : dur(s2Min(this) * 60), () -> pickSec("אורך השלב השני", s2o, "al2Min", s2Min(this) * 60, 60, 3600, true));
             row(c2c, "📳 סוג רטט", VIB[s2Vib(this)], () -> pickVib("al2Vib", s2Vib(this), s2Pow(this)));
             row(c2c, "💪 עוצמה", POW[s2Pow(this)], () -> pick("עוצמת הרטט", POW, s2Pow(this), i -> { p.edit().putInt("al2Pow", i).apply(); vibrate(pv, s2Vib(this) == 6 ? 1 : s2Vib(this), POW_A[i], false); }));
@@ -575,7 +602,7 @@ final class Alarm {
             sw(c2c, "🔁 לא כיבית עד הסוף – מתחיל שוב משלב 1 (עד 3 סבבים)", "alAgain", again(this));
 
             int[] lo = {0, 15, 30, 60, 120, 300};
-            LinearLayout lc = Ui.card(this, root, "🔒 ממתי אפשר לכבות");
+            LinearLayout lc = fold(root, "lock", "🔒 ממתי אפשר לכבות · " + (lockSec(this) == 0 ? "מההתחלה" : "אחרי " + dur(lockSec(this))), false);
             Ui.note(this, lc, "זמן מההתחלה שבו שום דרך לא מכבה – גם לא קוד או טביעת אצבע.");
             row(lc, "⏱️ נעילה", lockSec(this) == 0 ? "מההתחלה" : dur(lockSec(this)) + " ראשונות", () -> pickSec("ממתי אפשר לכבות", lo, "alLock", lockSec(this), 0, 3600, false));
 
@@ -588,7 +615,7 @@ final class Alarm {
             boolean ov = Settings.canDrawOverlays(this);
             boolean batt = getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
             int ok = (exact ? 1 : 0) + (nt ? 1 : 0) + (fs ? 1 : 0) + (ov ? 1 : 0) + (batt ? 1 : 0);
-            LinearLayout pc = Ui.card(this, root, "🔐 כדי שיעבוד בבוקר · " + ok + " מתוך 5");
+            LinearLayout pc = fold(root, "perm", "🔐 הרשאות · " + ok + " מתוך 5" + (ok == 5 ? " ✓" : ""), ok < 5);
             Ui.step(this, pc, 1, exact, "שעון מדויק", "כדי שיתחיל בדיוק בזמן", "פתח", v -> open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM));
             Ui.step(this, pc, 2, nt, "התראות", "בלי זה המסך לא נפתח", "אפשר", v -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 4));
             Ui.step(this, pc, 3, fs, "מסך מלא מעל הנעילה", "המסך של השעון נפתח על מסך כבוי", "פתח", v -> open("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT"));
@@ -597,11 +624,11 @@ final class Alarm {
             if (Build.MANUFACTURER.toLowerCase().matches(".*(xiaomi|redmi|poco).*"))
                 Ui.note(this, pc, "בשיאומי: בהגדרות האפליקציה ← \"הרשאות נוספות\" ← להדליק \"הצגת חלונות קופצים בזמן ריצה ברקע\" ו\"הצגה במסך הנעילה\".");
 
-            LinearLayout xc = Ui.card(this, root, "🧪 בדיקה");
+            LinearLayout xc = fold(root, "test", "🧪 בדיקה", false);
             Ui.note(this, xc, "בעוד 5 שניות, עם כל ההגדרות שלך אבל בקיצור: שלב 1 עד 10 שנ׳, שלב 2 עד 30 שנ׳, נעילה עד 5 שנ׳.");
             Ui.button(this, xc, "🧪 נסה עכשיו", false, v -> { testSoon(this); Ui.note(this, xc, "⏳ מתחיל בעוד 5 שניות – אפשר לכבות את המסך"); });
             Ui.note(this, xc, "חשוב לדעת: כיבוי של הטלפון כולו או \"עצירה בכוח\" של האפליקציה בהגדרות כן יעצרו את השעון – את זה אנדרואיד לא מאפשר לחסום.");
-            setContentView(sv);
+            show(sv);
         }
 
         /** שורת הגדרה: שם + הערך הנוכחי, לחיצה = בחירה */

@@ -614,6 +614,7 @@ public class MainActivity extends Activity {
                 if (web != null) web.evaluateJavascript("window.__gaCarSig && __gaCarSig(" + org.json.JSONObject.quote(sig) + ", " + org.json.JSONObject.quote(err) + ")", null); }));
         }
         private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+        @JavascriptInterface public void openAlarm() { if (!ok()) return; runOnUiThread(() -> startActivity(new Intent(MainActivity.this, Alarm.SetActivity.class))); } // ⏰ 13/12: כפתור בכלים בדף הבית
         @JavascriptInterface public void openSettings() { if (!ok()) return; runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SettingsActivity.class))); }
         @JavascriptInterface public boolean broadcasting() { return LocService.running; }
         @JavascriptInterface public String state() { return LocService.state; }
