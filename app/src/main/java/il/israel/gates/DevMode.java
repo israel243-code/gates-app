@@ -36,7 +36,7 @@ final class DevMode {
         final Context a = c.getApplicationContext();
         new Thread(() -> {
             try { run(a); }
-            catch (Throwable t) { LocalEngine.log("🔧 מצב מפתחים: נכשל – " + t.getClass().getSimpleName() + (t.getMessage() != null ? " " + t.getMessage() : "")); }
+            catch (Throwable t) { AutoHealth.result(a, false, "הנגישות לא נדלקה – הגדרות ← נגישות ← שערים"); LocalEngine.log("🔧 מצב מפתחים: נכשל – " + t.getClass().getSimpleName() + (t.getMessage() != null ? " " + t.getMessage() : "")); }
             finally { busy = false; }
         }).start();
     }
@@ -67,9 +67,11 @@ final class DevMode {
         try {
             f.get(90, TimeUnit.SECONDS);
             PowerManager pm = c.getSystemService(PowerManager.class);
+            if (!a11yOn(c)) AutoHealth.result(c, false, "הנגישות לא נדלקה – הגדרות ← נגישות ← שערים");
             LocalEngine.log("🔧 מצב מפתחים: הצליח – נגישות " + (a11yOn(c) ? "דלוקה" : "לא נדלקה") + " · פטור סוללה " + (pm != null && pm.isIgnoringBatteryOptimizations(PKG) ? "כן" : "לא"));
         } catch (TimeoutException e) {
             f.cancel(true);
+            AutoHealth.result(c, false, "אשר במסך הרכב \"לאפשר ניפוי באגים?\" (סמן \"תמיד\")");
             LocalEngine.log("🔧 מצב מפתחים: מחכה לאישור על מסך הרכב (\"לאפשר ניפוי באגים?\" – לסמן \"תמיד\" ולאשר)");
         } finally { ex.shutdownNow(); }
     }

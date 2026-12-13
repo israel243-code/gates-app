@@ -13,6 +13,7 @@ public class WakeAccess extends AccessibilityService {
     @Override protected void onServiceConnected() {
         inst = this;
         LocalEngine.init(this);
+        if (!AutoHealth.fixing) AutoHealth.woke(this); // 🚨 13/12: התעוררות לבד (לא כשהתיקון עצמו הדליק את השירות)
         if (Prefs.carScreen(this)) LocalEngine.log("🖥️ התעוררות: שירות נגישות");
         if (Prefs.carScreen(this) && !LocService.running && Prefs.auto(this)) CarCheck.wakeUi(this);
         CarCheck.run(this, "שירות נגישות");

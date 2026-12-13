@@ -55,6 +55,7 @@ final class AutoStart {
             String r = run(s);
             LocalEngine.log("🚗 הפעלה אוטומטית (" + why + "): " + r);
             if (r.startsWith("✅")) sp.edit().putInt("asVer", Updater.current(s)).apply(); // הכרטיס "לאפשר שוב" לא יוצג
+            AutoHealth.result(s, r.startsWith("✅"), r.replaceFirst("^❌ ?", "")); // 🚨 13/12: תוצאת התיקון כשההפעלה האוטומטית לא עבדה
             final Context x = s.getApplicationContext(); LocalEngine.upload(x);
         }).start();
         return true;

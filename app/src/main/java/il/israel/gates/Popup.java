@@ -19,7 +19,8 @@ final class Popup {
     private Popup() {}
     private static String lastText = ""; private static long lastAt = 0;
 
-    static void show(Context c, String text, boolean ok) {
+    static void show(Context c, String text, boolean ok) { show(c, text, ok, 4000); }
+    static void show(Context c, String text, boolean ok, final long ms) {
         long now = System.currentTimeMillis();
         synchronized (Popup.class) { if (text.equals(lastText) && now - lastAt < 30000) return; lastText = text; lastAt = now; } // אותה פתיחה מהמנוע המקומי ומהשרת – פעם אחת
         new Handler(Looper.getMainLooper()).post(() -> {
@@ -39,7 +40,7 @@ final class Popup {
                 lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL; lp.y = Ui.dp(ctx, 36);
                 wm.addView(tv, lp);
                 tv.setAlpha(0f); tv.setTranslationY(-Ui.dp(ctx, 20)); tv.animate().alpha(1f).translationY(0).setDuration(220).start();
-                new Handler(Looper.getMainLooper()).postDelayed(() -> tv.animate().alpha(0f).setDuration(300).withEndAction(() -> { try { wm.removeView(tv); } catch (Exception e) { /* כבר הוסר */ } }).start(), 4000);
+                new Handler(Looper.getMainLooper()).postDelayed(() -> tv.animate().alpha(0f).setDuration(300).withEndAction(() -> { try { wm.removeView(tv); } catch (Exception e) { /* כבר הוסר */ } }).start(), ms);
             } catch (Exception e) { LocalEngine.log("🪟 הודעה קופצת נכשלה: " + e.getClass().getSimpleName()); }
         });
     }
