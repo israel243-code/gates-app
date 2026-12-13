@@ -30,6 +30,9 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.VIBRATE" /> <!-- ⏰ 13/12: שעון מעורר ברטט -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
@@ -120,6 +123,14 @@
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/wake_access" />
         </service>
 
+        <!-- ⏰ 13/12: שעון מעורר – רטט עם קוד סודי, ואז צלצול -->
+        <activity android:name=".Alarm$SetActivity" android:exported="false" />
+        <activity android:name=".Alarm$RingActivity" android:exported="false" android:launchMode="singleInstance" android:taskAffinity="il.israel.gates.alarm"
+            android:excludeFromRecents="true" android:showWhenLocked="true" android:turnScreenOn="true" android:screenOrientation="portrait" />
+        <receiver android:name=".Alarm$Receiver" android:exported="false" />
+        <service android:name=".Alarm$RingService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="alarm clock" />
+        </service>
         <receiver android:name=".StopReceiver" android:exported="false" />
         <receiver android:name=".ReopenReceiver" android:exported="false" />
         <receiver android:name=".SilentInstall$InstallResult" android:exported="false" />

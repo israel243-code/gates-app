@@ -22,6 +22,7 @@ public class CarCheck extends BroadcastReceiver {
             run(c, "בדיקה תקופתית");
             return;
         }
+        if (!Prefs.carScreen(c)) Alarm.schedule(c); // ⏰ 13/12: השעון המעורר נקבע מחדש אחרי הפעלה / עדכון
         AutoHealth.woke(c); // 🚨 13/12: עלתה לבד בהדלקה הזו
         if (Prefs.carScreen(c)) LocalEngine.log("🖥️ התעוררות: " + i.getAction()); // 24/11: יומן – לדעת אילו אירועים מגיעים כשהרכב נדלק
         if (Prefs.carScreen(c) && !LocService.running && Prefs.auto(c)) wakeUi(c); // 24/11 (כמו OverDrive): מפעילים את המסך הראשי ומיד מורידים לרקע – תהליך שנפתח פעם אחת שורד
