@@ -606,6 +606,13 @@ public class MainActivity extends Activity {
     volatile String siteHost = null, pageHost = ""; // 🔒 A4 (21/11): הגשר פועל רק כשהדף הראשי הוא מהאתר שלנו
     class Bridge {
         private boolean ok() { return siteHost != null && siteHost.equals(pageHost); }
+        /** 🔐 13/12: נעילה / פתיחה של הרכב רק בטביעת אצבע – המפתח הציבורי לחיבור, וחתימה על אתגר מהשרת (CarBio) */
+        @JavascriptInterface public String carKey() { return ok() ? CarBio.publicKey() : ""; }
+        @JavascriptInterface public void carSign(String title, String challenge) {
+            if (!ok() || challenge == null || challenge.length() > 200) return;
+            runOnUiThread(() -> CarBio.sign(MainActivity.this, title == null ? "הרכב" : title, challenge, (sig, err) -> {
+                if (web != null) web.evaluateJavascript("window.__gaCarSig && __gaCarSig(" + org.json.JSONObject.quote(sig) + ", " + org.json.JSONObject.quote(err) + ")", null); }));
+        }
         private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
         @JavascriptInterface public void openSettings() { if (!ok()) return; runOnUiThread(() -> startActivity(new Intent(MainActivity.this, SettingsActivity.class))); }
         @JavascriptInterface public boolean broadcasting() { return LocService.running; }
