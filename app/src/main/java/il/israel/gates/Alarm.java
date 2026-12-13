@@ -57,7 +57,7 @@ import java.util.Calendar;
  */
 final class Alarm {
     private Alarm() {}
-    static final int MIN_CODE = 10;
+    static final int MIN_CODE = 6;
     static final String[] DAYS = {"א", "ב", "ג", "ד", "ה", "ו", "ש"};
     static final String[] VIB = {"רציף", "פעימות", "דופק לב", "מהיר", "גלים", "SOS", "מתחזק לאט"};
     static final String[] POW = {"חלש", "בינוני", "חזק"};
