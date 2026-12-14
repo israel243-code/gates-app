@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
         if (!Migrate.importIfFresh(this, getIntent().getStringExtra("restore"))) Migrate.importFromClipboard(this);
         take(getIntent());
         show();
+        openHash(getIntent()); // 🔔 14/12: לחיצה על התראה / קישור עם ‎#round – ישר לשולחן העגול
+        NoteJob.schedule(this);
         Updater.check(this, true); // פעם ביום: חלון רק אם יש גרסה חדשה
     }
 
@@ -63,6 +65,18 @@ public class MainActivity extends Activity {
         String once = i.getStringExtra("loadOnce"); // 📸 22/11: אחרי צילום מסך – עורך + שאלה מה לעשות
         if (once != null && web != null && Prefs.valid(Prefs.url(this)) && once.startsWith("https://")) { web.loadUrl(once); return; }
         if (take(i)) show();
+        openHash(i);
+    }
+
+    /** 🔔 14/12: התראה מהעוזר ("openHash") או קישור לדשבורד עם ‎#round (נשמר בלי ה-#) – פותחים את הדשבורד באותו מקום. */
+    private String pendingHash = null;
+    private void openHash(Intent i) {
+        String h = i == null ? null : i.getStringExtra("openHash");
+        if (h == null) { h = pendingHash; }
+        pendingHash = null;
+        if (i != null) i.removeExtra("openHash");
+        if (h == null || !h.matches("[a-z]{2,12}") || web == null || !Prefs.isDash(Prefs.admin(this))) return;
+        web.loadUrl(Prefs.admin(this).split("#")[0] + "#" + h);
     }
 
     /** קישור שנפתח מבחוץ: קישור אורח (מלא או קצר) → נשמר; כל קישור אחר של השרת → לדפדפן. */
@@ -70,7 +84,7 @@ public class MainActivity extends Activity {
         Uri d = i == null ? null : i.getData();
         if (d == null) return false;
         if (Prefs.valid(d.toString())) { Prefs.setUrl(this, d.toString()); return true; }
-        if (Prefs.isDash(d.toString())) { Prefs.setAdmin(this, d.toString()); Prefs.setAdminView(this, true); Toast.makeText(this, "🛡️ מצב מנהל הופעל", Toast.LENGTH_SHORT).show(); return true; }
+        if (Prefs.isDash(d.toString())) { String fr = d.getFragment(); if (fr != null && fr.matches("[a-z]{2,12}")) pendingHash = fr; d = d.buildUpon().fragment(null).build(); Prefs.setAdmin(this, d.toString()); Prefs.setAdminView(this, true); Toast.makeText(this, "🛡️ מצב מנהל הופעל", Toast.LENGTH_SHORT).show(); return true; }
         if (Prefs.isShort(d.toString())) { useLink(d.toString()); return false; }
         if ("/pair".equals(d.getPath()) && d.getQueryParameter("c") != null) { approvePair(d.getQueryParameter("c")); return false; } // 🚗 ברקוד ממסך הרכב
         try { startActivity(new Intent(Intent.ACTION_VIEW, d).addCategory(Intent.CATEGORY_BROWSABLE).setPackage("com.android.chrome")); }
