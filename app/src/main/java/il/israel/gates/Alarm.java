@@ -13,6 +13,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.media.AudioAttributes;
@@ -33,55 +37,97 @@ import android.os.VibratorManager;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.List;
+import java.util.Random;
 
 /**
- * ⏰ שעון מעורר ברטט (13/12, הבעלים). שני שלבים, הכול מוגדר במסך ההגדרה:
- * שלב 1 – רטט בלבד (אורך, סוג, עוצמה, איך מכבים: ברירת מחדל דקה + קוד סודי ארוך);
- * שלב 2 – רטט + צלצול (אורך, סוג, עוצמה, צליל, ווליום, עלייה הדרגתית, איך מכבים: ברירת מחדל כפתור);
- * "ממתי אפשר לכבות" (נעילה מההתחלה), ומה קורה בסוף שלב 2 (נעצר / מתחיל שוב, עד 3 סבבים).
- * דרכי כיבוי: כפתור / קוד / טביעת אצבע / קוד + טביעת אצבע / אי אפשר. הקוד נשמר רק כגיבוב (SHA-256 + מלח).
+ * ⏰ שעון מעורר ברטט (13/12, הבעלים). רשימת שלבים (1–8), לכל שלב: אורך (או "עד שמכבים"), סוג רטט, עוצמה (%), קצב,
+ * צליל (בלי / של הטלפון / לבחירה), ווליום, ואיך מכבים: אי אפשר / כפתור / לחיצה ארוכה / קוד / טביעת אצבע / קוד + טביעת אצבע /
+ * תרגילי חשבון / לנער את הטלפון. כללי: ממתי אפשר לכבות, סבבים, עלייה הדרגתית של הצליל, התראה צפה לפני הצלצול.
+ * ברירת מחדל (מה שהבעלים ביקש): דקה רטט + קוד, ואז 10 דק׳ רטט + צלצול + כפתור. הקוד נשמר רק כגיבוב (SHA-256 + מלח).
  * טביעת אצבע שלא זמינה (אין חיישן / נחסם אחרי ניסיונות) → אפשר במקומה את הקוד.
  */
 final class Alarm {
     private Alarm() {}
-    static final int MIN_CODE = 6;
+    static final int MIN_CODE = 6, MAX_STAGES = 8;
     static final String[] DAYS = {"א", "ב", "ג", "ד", "ה", "ו", "ש"};
-    static final String[] VIB = {"רציף", "פעימות", "דופק לב", "מהיר", "גלים", "SOS", "מתחזק לאט"};
-    static final String[] POW = {"חלש", "בינוני", "חזק"};
-    static final int[] POW_A = {80, 170, 255};
-    static final String[] STOP = {"אי אפשר לכבות", "כפתור", "קוד סודי", "טביעת אצבע", "קוד ואז טביעת אצבע"};
-    static final int ST_NONE = 0, ST_BTN = 1, ST_CODE = 2, ST_FP = 3, ST_BOTH = 4;
+    static final String[] VIB = {"רציף", "פעימות", "דופק לב", "מהיר", "גלים", "SOS", "מתחזק לאט", "נקישות כפולות", "ארוך־קצר", "מדרגות", "אקראי"};
+    static final String[] STOP = {"אי אפשר לכבות", "כפתור", "לחיצה ארוכה", "קוד סודי", "טביעת אצבע", "קוד ואז טביעת אצבע", "תרגילי חשבון", "לנער את הטלפון"};
+    static final int ST_NONE = 0, ST_BTN = 1, ST_HOLD = 2, ST_CODE = 3, ST_FP = 4, ST_BOTH = 5, ST_MATH = 6, ST_SHAKE = 7;
 
     static SharedPreferences sp(Context c) { return c.getSharedPreferences("gates", Context.MODE_PRIVATE); }
     static boolean hasCode(Context c) { return sp(c).getString("alHash", null) != null; }
 
-    /** ההגדרות (עם ברירות המחדל שהבעלים ביקש: דקה רטט + קוד, ואז צלצול + כפתור) */
-    static int s1Sec(Context c) { return sp(c).getInt("al1Sec", 60); }
-    static int s1Vib(Context c) { return sp(c).getInt("al1Vib", 1); }
-    static int s1Pow(Context c) { return sp(c).getInt("al1Pow", 2); }
-    static int s1Stop(Context c) { return sp(c).getInt("al1Stop", ST_CODE); }
-    static int s2Min(Context c) { return sp(c).getInt("al2Min", 10); } // 0 = עד שמכבים (עד שעה)
-    static int s2Vib(Context c) { return sp(c).getInt("al2Vib", 0); }
-    static int s2Pow(Context c) { return sp(c).getInt("al2Pow", 2); }
-    static int s2Stop(Context c) { return sp(c).getInt("al2Stop", ST_BTN); }
-    static int vol(Context c) { return sp(c).getInt("alVol", 85); } // -1 = לפי הטלפון
-    static boolean ramp(Context c) { return sp(c).getBoolean("alRamp", true); }
+    // ------------------------------------------------------------------ שלב
+    static final class St {
+        int sec = 60, vib = 1, pow = 100, speed = 100, vol = 85, stop = ST_CODE; // sec 0 = עד שמכבים (עד שעה); vol -1 = לפי הטלפון
+        String snd = "none"; // "none" = בלי, "" = צליל השעון של הטלפון, אחרת כתובת צליל
+        JSONObject json() {
+            JSONObject o = new JSONObject();
+            try { o.put("sec", sec).put("vib", vib).put("pow", pow).put("speed", speed).put("vol", vol).put("stop", stop).put("snd", snd); } catch (Exception ignored) {}
+            return o;
+        }
+        static St of(JSONObject o) {
+            St s = new St();
+            s.sec = o.optInt("sec", 60); s.vib = Math.min(VIB.length - 1, o.optInt("vib", 1)); s.pow = o.optInt("pow", 100); s.speed = o.optInt("speed", 100);
+            s.vol = o.optInt("vol", 85); s.stop = Math.min(STOP.length - 1, o.optInt("stop", ST_CODE)); s.snd = o.optString("snd", "none");
+            return s;
+        }
+        St copy() { return of(json()); }
+        boolean sound() { return !"none".equals(snd); }
+    }
+
+    static List<St> stages(Context c) {
+        List<St> L = new ArrayList<>();
+        try { JSONArray a = new JSONArray(sp(c).getString("alStages", "")); for (int i = 0; i < a.length(); i++) L.add(St.of(a.getJSONObject(i))); } catch (Exception ignored) {}
+        SharedPreferences p = sp(c);
+        if (L.isEmpty() && p.contains("al1Sec") || L.isEmpty() && p.contains("al1Stop")) { // הגדרות מהגרסה הקודמת (שני שלבים קבועים)
+            int[] stp = {ST_NONE, ST_BTN, ST_CODE, ST_FP, ST_BOTH}, pw = {30, 65, 100};
+            St a = new St(); a.sec = p.getInt("al1Sec", 60); a.vib = p.getInt("al1Vib", 1); a.pow = pw[Math.min(2, p.getInt("al1Pow", 2))];
+            a.stop = stp[Math.min(4, p.getInt("al1Stop", 2))]; a.snd = "none";
+            St b = new St(); b.sec = p.getInt("al2Min", 10) * 60; b.vib = p.getInt("al2Vib", 0); b.pow = pw[Math.min(2, p.getInt("al2Pow", 2))];
+            b.stop = stp[Math.min(4, p.getInt("al2Stop", 1))]; b.snd = p.getString("alSound", ""); b.vol = p.getInt("alVol", 85);
+            L.add(a); L.add(b); save(c, L);
+            p.edit().putInt("alRounds", p.getBoolean("alAgain", false) ? 3 : 1).putInt("alRampSec", p.getBoolean("alRamp", true) ? 30 : 0)
+                    .remove("al1Sec").remove("al1Stop").apply();
+        }
+        if (L.isEmpty()) { // ברירת המחדל
+            St a = new St(); a.sec = 60; a.vib = 1; a.pow = 100; a.stop = ST_CODE; a.snd = "none";
+            St b = new St(); b.sec = 600; b.vib = 0; b.pow = 100; b.stop = ST_BTN; b.snd = ""; b.vol = 85;
+            L.add(a); L.add(b);
+        }
+        return L;
+    }
+    static void save(Context c, List<St> L) {
+        JSONArray a = new JSONArray(); for (St s : L) a.put(s.json());
+        sp(c).edit().putString("alStages", a.toString()).apply();
+    }
+
     static int lockSec(Context c) { return sp(c).getInt("alLock", 0); }
-    static boolean again(Context c) { return sp(c).getBoolean("alAgain", false); }
-    static String sound(Context c) { return sp(c).getString("alSound", ""); } // "" = צליל השעון של הטלפון, "none" = בלי
+    static int rounds(Context c) { return sp(c).getInt("alRounds", 1); }
+    static int rampSec(Context c) { return sp(c).getInt("alRampSec", 30); }
+    static int preMin(Context c) { return sp(c).getInt("alPre", 15); }
+    static int mathN(Context c) { return sp(c).getInt("alMathN", 2); }
+    static int shakeN(Context c) { return sp(c).getInt("alShakeN", 30); }
+    static int holdSec(Context c) { return sp(c).getInt("alHold", 5); }
 
     static String hash(String salt, String code) {
         try {
@@ -100,13 +146,25 @@ final class Alarm {
     }
 
     static String dur(int sec) {
+        if (sec <= 0) return "עד שמכבים";
         if (sec < 60) return sec + " שנ׳";
         if (sec % 60 == 0) return sec == 60 ? "דקה" : (sec / 60) + " דק׳";
         return (sec / 60) + ":" + String.format("%02d", sec % 60) + " דק׳";
     }
+    /** הערכים בפס של זמן: 5 שנ׳ … שעה (from=0 – גם 0) */
+    static int[] durVals(int from) {
+        ArrayList<Integer> L = new ArrayList<>();
+        for (int s = 5; s <= 60; s += 5) L.add(s);
+        for (int s = 75; s <= 180; s += 15) L.add(s);
+        for (int s = 210; s <= 600; s += 30) L.add(s);
+        for (int s = 660; s <= 3600; s += 60) L.add(s);
+        if (from == 0) L.add(0, 0);
+        int[] a = new int[L.size()]; for (int i = 0; i < a.length; i++) a[i] = L.get(i); return a;
+    }
+    static int[] range(int a, int b, int step) { int n = (b - a) / step + 1; int[] r = new int[n]; for (int i = 0; i < n; i++) r[i] = a + i * step; return r; }
 
-    /** תבנית רטט: זמנים + עוצמות (0 = הפסקה) */
-    static long[][] pattern(int type, int amp) {
+    /** תבנית רטט: זמנים + עוצמות (0 = הפסקה); speed באחוזים (100 = רגיל) */
+    static long[][] pattern(int type, int amp, int speed) {
         ArrayList<long[]> L = new ArrayList<>();
         switch (type) {
             case 0: L.add(new long[]{5000, amp}); break;
@@ -114,21 +172,27 @@ final class Alarm {
             case 3: L.add(new long[]{160, amp}); L.add(new long[]{110, 0}); break;
             case 4: for (int i = 0; i < 20; i++) L.add(new long[]{100, Math.max(1, Math.round(amp * (0.15f + 0.85f * (float) Math.sin(Math.PI * i / 19))))}); L.add(new long[]{300, 0}); break;
             case 5: for (int k = 0; k < 3; k++) for (int i = 0; i < 3; i++) { L.add(new long[]{k == 1 ? 500 : 150, amp}); L.add(new long[]{150, 0}); } L.add(new long[]{900, 0}); break;
+            case 7: L.add(new long[]{80, amp}); L.add(new long[]{90, 0}); L.add(new long[]{80, amp}); L.add(new long[]{650, 0}); break;
+            case 8: L.add(new long[]{1200, amp}); L.add(new long[]{200, 0}); L.add(new long[]{200, amp}); L.add(new long[]{450, 0}); break;
+            case 9: for (int i = 1; i <= 4; i++) L.add(new long[]{400, Math.max(1, amp * i / 4)}); L.add(new long[]{400, 0}); break;
+            case 10: { Random r = new Random(); for (int i = 0; i < 12; i++) { L.add(new long[]{60 + r.nextInt(500), Math.max(1, amp * (40 + r.nextInt(61)) / 100)}); L.add(new long[]{60 + r.nextInt(350), 0}); } break; }
             default: L.add(new long[]{900, amp}); L.add(new long[]{350, 0});
         }
+        float k = 100f / Math.max(25, speed);
         long[] t = new long[L.size()], a = new long[L.size()];
-        for (int i = 0; i < L.size(); i++) { t[i] = L.get(i)[0]; a[i] = L.get(i)[1]; }
+        for (int i = 0; i < L.size(); i++) { t[i] = Math.max(20, Math.round(L.get(i)[0] * k)); a[i] = L.get(i)[1]; }
         return new long[][]{t, a};
     }
+    static int amp(int pct) { return Math.max(1, Math.min(255, Math.round(255 * pct / 100f))); }
 
     static Vibrator vibrator(Context c) {
         return Build.VERSION.SDK_INT >= 31 ? c.getSystemService(VibratorManager.class).getDefaultVibrator() : c.getSystemService(Vibrator.class);
     }
-    /** מתחיל רטט חוזר; repeat=false – פעם אחת (לתצוגה מקדימה) */
-    static void vibrate(Vibrator v, int type, int amp, boolean repeat) {
+    /** מתחיל רטט חוזר; repeat=false – פעם אחת */
+    static void vibrate(Vibrator v, int type, int amp, int speed, boolean repeat) {
         if (v == null) return;
         v.cancel();
-        long[][] p = pattern(type, amp);
+        long[][] p = pattern(type == 6 ? 1 : type, amp, speed);
         VibrationEffect e;
         if (v.hasAmplitudeControl()) {
             int[] a = new int[p[1].length]; for (int i = 0; i < a.length; i++) a[i] = (int) p[1][i];
@@ -164,19 +228,53 @@ final class Alarm {
         return PendingIntent.getBroadcast(c, test ? 7702 : 7701, new Intent(c, Receiver.class).putExtra("test", test),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
+    private static PendingIntent prePi(Context c) {
+        return PendingIntent.getBroadcast(c, 7706, new Intent(c, Receiver.class).putExtra("pre", true), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
 
     /** קובע מחדש (אחרי שינוי / הפעלה של הטלפון / עדכון). מחזיר שגיאה בעברית או null */
     static String schedule(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         long t = next(c);
-        am.cancel(firePi(c, false));
-        if (t == 0) return null;
-        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) return "אין הרשאה לשעון מדויק (למטה)";
+        am.cancel(firePi(c, false)); am.cancel(prePi(c));
+        if (t == 0) { preCancel(c); return null; }
+        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) return "אין הרשאה לשעון מדויק (בהרשאות למטה)";
         try {
             PendingIntent show = PendingIntent.getActivity(c, 7703, new Intent(c, SetActivity.class), PendingIntent.FLAG_IMMUTABLE);
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(t, show), firePi(c, false));
+            long had = sp(c).getLong("alPreFor", 0);
+            if (had != 0 && had != t) preCancel(c); // השעה השתנתה
+            int pre = preMin(c);
+            if (pre > 0) {
+                long at = t - pre * 60_000L;
+                if (at > System.currentTimeMillis()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, prePi(c));
+                else if (sp(c).getLong("alPreFor", 0) != t) preShow(c, t); // כבר בתוך הזמן שלפני
+            } else if (had != 0) preCancel(c);
             return null;
         } catch (Exception e) { return "השעון לא נקבע: " + e.getMessage(); }
+    }
+
+    /** 🔔 התראה צפה (גם במסך הנעילה) לפני הצלצול */
+    static void preShow(Context c, long t) {
+        if (t <= System.currentTimeMillis()) return;
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel ch = new NotificationChannel("alarm_pre", "⏰ לפני השעון המעורר", NotificationManager.IMPORTANCE_HIGH);
+        ch.setSound(null, null); ch.enableVibration(false); ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(ch);
+        Calendar k = Calendar.getInstance(); k.setTimeInMillis(t);
+        long left = Math.max(1, Math.round((t - System.currentTimeMillis()) / 60000.0));
+        PendingIntent open = PendingIntent.getActivity(c, 7707, new Intent(c, SetActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
+        Notification n = new Notification.Builder(c, "alarm_pre").setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("⏰ השעון המעורר יתחיל בעוד " + left + " דק׳")
+                .setContentText("ב-" + String.format("%02d:%02d", k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE)) + " · " + stages(c).size() + " שלבים")
+                .setCategory(Notification.CATEGORY_REMINDER).setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setWhen(t).setShowWhen(true).setUsesChronometer(true).setChronometerCountDown(true)
+                .setTimeoutAfter(t - System.currentTimeMillis()).setContentIntent(open).setAutoCancel(true).build();
+        try { nm.notify(7708, n); sp(c).edit().putLong("alPreFor", t).apply(); } catch (Exception ignored) {}
+    }
+    static void preCancel(Context c) {
+        try { c.getSystemService(NotificationManager.class).cancel(7708); } catch (Exception ignored) {}
+        sp(c).edit().putLong("alPreFor", 0).apply();
     }
 
     static void testSoon(Context c) {
@@ -196,19 +294,27 @@ final class Alarm {
         return day + " ב-" + String.format("%02d:%02d", k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE)) + " (בעוד " + (left / 60) + " שע׳ " + (left % 60) + " דק׳)";
     }
 
+    static String stLine(St s) {
+        return dur(s.sec) + " · רטט " + VIB[s.vib] + " " + s.pow + "%" + (s.sound() ? " + צלצול" : "") + " · " + STOP[s.stop];
+    }
     /** תיאור קצר של כל התהליך */
     static String summary(Context c) {
-        String l = lockSec(c) > 0 ? "🔒 " + dur(lockSec(c)) + " ראשונות אי אפשר לכבות בכלל\n" : "";
-        return l + "1️⃣ " + dur(s1Sec(c)) + " רטט " + VIB[s1Vib(c)] + " בלבד · מכבים: " + STOP[s1Stop(c)]
-                + "\n2️⃣ רטט " + VIB[s2Vib(c)] + " + " + ("none".equals(sound(c)) ? "בלי צליל" : "צלצול") + " · " + (s2Min(c) == 0 ? "עד שמכבים" : dur(s2Min(c) * 60))
-                + " · מכבים: " + STOP[s2Stop(c)] + (again(c) ? "\n🔁 בסוף – מתחיל שוב (עד 3 סבבים)" : "");
+        StringBuilder b = new StringBuilder();
+        if (preMin(c) > 0) b.append("🔔 התראה ").append(preMin(c)).append(" דק׳ לפני\n");
+        if (lockSec(c) > 0) b.append("🔒 ").append(dur(lockSec(c))).append(" ראשונות אי אפשר לכבות בכלל\n");
+        List<St> L = stages(c);
+        for (int i = 0; i < L.size(); i++) b.append(i + 1).append(". ").append(stLine(L.get(i))).append(i < L.size() - 1 ? "\n" : "");
+        if (rounds(c) > 1) b.append("\n🔁 לא כיבית – מתחיל שוב (עד ").append(rounds(c)).append(" סבבים)");
+        return b.toString();
     }
 
     // ------------------------------------------------------------------ הפעלה
     public static class Receiver extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
+            if (i.getBooleanExtra("pre", false)) { long t = next(c); if (t > 0 && t - System.currentTimeMillis() < (preMin(c) + 2) * 60_000L) preShow(c, t); return; }
             boolean test = i.getBooleanExtra("test", false);
             LocalEngine.log("⏰ שעון מעורר" + (test ? " (בדיקה)" : "") + " – מתחיל");
+            if (!test) preCancel(c);
             try { c.startForegroundService(new Intent(c, RingService.class).putExtra("test", test)); }
             catch (Exception e) { LocalEngine.log("⏰ שעון מעורר – ההפעלה נכשלה: " + e.getMessage()); }
             if (!test) {
@@ -220,21 +326,25 @@ final class Alarm {
 
     // ------------------------------------------------------------------ הרטט והצלצול (שירות – ממשיך גם כשהמסך כבוי)
     public static class RingService extends Service {
-        static volatile int stage = 0; // 0 = לא מצלצל, 1 = רטט בלבד, 2 = רטט + צלצול
+        static volatile int stage = 0; // 0 = לא מצלצל, אחרת מספר השלב (1…)
+        static volatile int total = 0;
+        static volatile St cur = null;
         static volatile boolean visible = false, test = false;
         static volatile long stageEnd = 0, lockUntil = 0, stageStart = 0;
         private final Handler h = new Handler(Looper.getMainLooper());
-        private Vibrator vib; private MediaPlayer mp; private PowerManager.WakeLock wl; private int volBefore = -1, round = 0;
+        private Vibrator vib; private MediaPlayer mp; private String mpSnd = null; private PowerManager.WakeLock wl;
+        private int volBefore = -1, round = 0; private List<St> L;
 
         static void stop(Context c, String why) {
             LocalEngine.log("⏰ שעון מעורר – נעצר (" + why + ")");
             stage = 0;
             c.stopService(new Intent(c, RingService.class));
         }
-        /** האם בשלב הנוכחי כבר מותר לכבות, ובאיזו דרך */
-        static int method(Context c) {
-            if (stage == 0 || System.currentTimeMillis() < lockUntil) return ST_NONE;
-            return stage == 1 ? s1Stop(c) : s2Stop(c);
+        /** איך אפשר לכבות עכשיו (ST_NONE בזמן הנעילה) */
+        static int method() {
+            St s = cur;
+            if (stage == 0 || s == null || System.currentTimeMillis() < lockUntil) return ST_NONE;
+            return s.stop;
         }
 
         @Override public IBinder onBind(Intent i) { return null; }
@@ -253,33 +363,44 @@ final class Alarm {
             if (Build.VERSION.SDK_INT >= 34) startForeground(7705, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             else startForeground(7705, n);
             wl = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gates:alarm");
-            wl.acquire(4 * 3600_000L);
+            wl.acquire(10 * 3600_000L);
             vib = vibrator(this);
+            L = stages(this); total = L.size();
             lockUntil = System.currentTimeMillis() + 1000L * (test ? Math.min(lockSec(this), 5) : lockSec(this));
-            stage1();
+            run(0);
             open();
             h.postDelayed(watch, 2500);
             return START_NOT_STICKY;
         }
 
-        private void stage1() {
-            stage = 1; stageStart = System.currentTimeMillis();
-            long len = 1000L * (test ? Math.min(s1Sec(this), 10) : s1Sec(this));
+        private void run(int idx) {
+            h.removeCallbacks(grow); h.removeCallbacks(nextR);
+            St s = L.get(idx); cur = s; stage = idx + 1; stageStart = System.currentTimeMillis();
+            long len = s.sec <= 0 ? 3600_000L : s.sec * 1000L;
+            if (test) len = Math.min(len, s.sound() ? 30_000 : 10_000);
             stageEnd = stageStart + len;
-            vibrate(vib, s1Vib(this) == 6 ? 1 : s1Vib(this), s1Vib(this) == 6 ? POW_A[0] : POW_A[s1Pow(this)], true);
-            if (s1Vib(this) == 6) h.postDelayed(grow, 8000);
-            h.postDelayed(this::stage2, len);
+            LocalEngine.log("⏰ שעון מעורר – שלב " + stage + " מתוך " + total);
+            vibrate(vib, s.vib, s.vib == 6 ? amp(15) : amp(s.pow), s.speed, true);
+            if (s.vib == 6) h.postDelayed(grow, 6000);
+            if (s.sound()) playSound(s); else stopSound();
+            h.postDelayed(nextR, len);
         }
 
-        /** "מתחזק לאט": מחליש בהתחלה ומחזק עד העוצמה שנבחרה בסוף השלב */
-        private final Runnable grow = new Runnable() { @Override public void run() {
+        private final Runnable nextR = () -> {
             if (stage == 0) return;
-            int type = stage == 1 ? s1Vib(RingService.this) : s2Vib(RingService.this);
-            if (type != 6) return;
-            int top = POW_A[stage == 1 ? s1Pow(RingService.this) : s2Pow(RingService.this)];
-            float k = Math.min(1f, (System.currentTimeMillis() - stageStart) / (float) Math.max(1, stageEnd - stageStart));
-            vibrate(vib, 1, Math.round(POW_A[0] + (top - POW_A[0]) * k), true);
-            h.postDelayed(this, 8000);
+            if (stage < total) { run(stage); return; }
+            if (++round < rounds(this)) { run(0); return; }
+            stop(this, "נגמר הזמן בלי כיבוי");
+        };
+
+        /** "מתחזק לאט": מ-15% עד העוצמה שנבחרה (לאורך השלב, ובשלב "עד שמכבים" – ב-2 דק׳) */
+        private final Runnable grow = new Runnable() { @Override public void run() {
+            St s = cur;
+            if (stage == 0 || s == null || s.vib != 6) return;
+            long span = s.sec <= 0 ? 120_000 : Math.max(1, stageEnd - stageStart);
+            float k = Math.min(1f, (System.currentTimeMillis() - stageStart) / (float) span);
+            vibrate(vib, 1, amp(Math.round(15 + (s.pow - 15) * k)), s.speed, true);
+            if (k < 1) h.postDelayed(this, 6000);
         }};
 
         /** מסך השעון יצא מהתצוגה (בית / אפליקציה אחרת) – פותחים שוב */
@@ -291,58 +412,38 @@ final class Alarm {
 
         private void open() { try { startActivity(ringIntent(this)); } catch (Exception ignored) {} }
 
-        private void stage2() {
-            if (stage != 1) return;
-            stage = 2; stageStart = System.currentTimeMillis();
-            long len = s2Min(this) == 0 ? 3600_000L : s2Min(this) * 60_000L;
-            if (test) len = Math.min(len, 30_000);
-            stageEnd = stageStart + len;
-            LocalEngine.log("⏰ שעון מעורר – שלב 2 (צלצול)");
-            h.removeCallbacks(grow);
-            vibrate(vib, s2Vib(this) == 6 ? 1 : s2Vib(this), s2Vib(this) == 6 ? POW_A[0] : POW_A[s2Pow(this)], true);
-            if (s2Vib(this) == 6) h.postDelayed(grow, 8000);
-            playSound();
-            h.postDelayed(this::endStage2, len);
-        }
-
-        private void endStage2() {
-            if (stage != 2) return;
-            stopSound();
-            if (again(this) && ++round < 3) { h.removeCallbacks(grow); stage1(); return; }
-            stop(this, "נגמר הזמן בלי כיבוי");
-        }
-
-        private void playSound() {
-            String s = sound(this);
-            if ("none".equals(s)) return;
+        private void playSound(St s) {
             try {
                 AudioManager am = getSystemService(AudioManager.class);
-                int v = vol(this);
-                if (v > 0 && volBefore < 0) {
+                if (s.vol > 0) {
                     int max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM);
-                    volBefore = am.getStreamVolume(AudioManager.STREAM_ALARM);
-                    am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(max * v / 100f)), 0);
+                    if (volBefore < 0) volBefore = am.getStreamVolume(AudioManager.STREAM_ALARM);
+                    am.setStreamVolume(AudioManager.STREAM_ALARM, Math.max(1, Math.round(max * s.vol / 100f)), 0);
                 }
-                Uri u = s.isEmpty() ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) : Uri.parse(s);
+                if (mp != null && s.snd.equals(mpSnd)) return; // אותו צליל ממשיך לשלב הבא
+                stopSound();
+                Uri u = s.snd.isEmpty() ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) : Uri.parse(s.snd);
                 if (u == null) u = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
-                mp = new MediaPlayer();
+                mp = new MediaPlayer(); mpSnd = s.snd;
                 mp.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
                 try { mp.setDataSource(this, u); } catch (Exception e) { mp.reset(); mp.setDataSource(this, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)); }
                 mp.setLooping(true); mp.prepare();
-                if (ramp(this)) { // עולה בהדרגה ב-30 שנ׳
+                int r = rampSec(this);
+                if (r > 0) { // עולה בהדרגה
                     mp.setVolume(0.1f, 0.1f);
-                    for (int i = 1; i <= 10; i++) { final float x = 0.1f + 0.09f * i; h.postDelayed(() -> { try { if (mp != null) mp.setVolume(x, x); } catch (Exception ignored) {} }, i * 3000L); }
+                    final MediaPlayer m = mp;
+                    for (int i = 1; i <= 10; i++) { final float x = 0.1f + 0.09f * i; h.postDelayed(() -> { try { if (mp == m) m.setVolume(x, x); } catch (Exception ignored) {} }, i * r * 100L); }
                 }
                 mp.start();
             } catch (Exception e) { LocalEngine.log("⏰ שעון מעורר – הצלצול נכשל: " + e.getMessage()); }
         }
 
         private void stopSound() {
-            if (mp != null) { try { mp.stop(); mp.release(); } catch (Exception ignored) {} mp = null; }
+            if (mp != null) { try { mp.stop(); mp.release(); } catch (Exception ignored) {} mp = null; mpSnd = null; }
         }
 
         @Override public void onDestroy() {
-            stage = 0;
+            stage = 0; cur = null;
             h.removeCallbacksAndMessages(null);
             if (vib != null) vib.cancel();
             stopSound();
@@ -357,24 +458,28 @@ final class Alarm {
     }
 
     // ------------------------------------------------------------------ מסך הצלצול
-    public static class RingActivity extends Activity {
+    public static class RingActivity extends Activity implements SensorEventListener {
         private final Handler h = new Handler(Looper.getMainLooper());
         private final StringBuilder code = new StringBuilder();
-        private TextView dots, msg, clock, title; private Button off, fp; private LinearLayout pad;
-        private boolean codeOk = false, fpFallback = false, fpBusy = false;
-        private int lastStage = -1;
+        private TextView dots, msg, clock, title, task; private Button off, fp, hold; private LinearLayout pad;
+        private boolean codeOk = false, fpFallback = false, fpBusy = false, sensorOn = false;
+        private int lastStage = -1, mathLeft = 0, mathAns = 0, shakes = 0;
+        private long holdAt = 0, lastShake = 0;
+        private SensorManager sm;
 
         @Override protected void onCreate(Bundle b) {
             super.onCreate(b);
             if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
             getWindow().setStatusBarColor(Color.BLACK); getWindow().setNavigationBarColor(Color.BLACK);
+            sm = getSystemService(SensorManager.class);
             LinearLayout root = new LinearLayout(this);
             root.setOrientation(LinearLayout.VERTICAL); root.setGravity(Gravity.CENTER_HORIZONTAL);
             root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-            root.setPadding(Ui.dp(this, 20), Ui.dp(this, 40), Ui.dp(this, 20), Ui.dp(this, 20));
+            root.setPadding(Ui.dp(this, 20), Ui.dp(this, 36), Ui.dp(this, 20), Ui.dp(this, 20));
             clock = Ui.text(this, "", 64, Color.WHITE, true); clock.setGravity(Gravity.CENTER); root.addView(clock);
-            title = Ui.text(this, "", 18, Color.parseColor("#CBD5E1"), true); title.setGravity(Gravity.CENTER); title.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 16)); root.addView(title);
+            title = Ui.text(this, "", 18, Color.parseColor("#CBD5E1"), true); title.setGravity(Gravity.CENTER); title.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 12)); root.addView(title);
+            task = Ui.text(this, "", 30, Color.parseColor("#FDE68A"), true); task.setGravity(Gravity.CENTER); root.addView(task);
             dots = Ui.text(this, "", 30, Color.WHITE, true); dots.setGravity(Gravity.CENTER); dots.setMinHeight(Ui.dp(this, 44)); root.addView(dots);
             msg = Ui.text(this, "", 15, Color.parseColor("#F87171"), true); msg.setGravity(Gravity.CENTER); msg.setMinHeight(Ui.dp(this, 26)); root.addView(msg);
             pad = new LinearLayout(this); pad.setOrientation(LinearLayout.VERTICAL); root.addView(pad);
@@ -387,13 +492,19 @@ final class Alarm {
                     bt.setBackground(Ui.round(Color.parseColor(s.equals("✓") ? "#2563EB" : "#1E293B"), Ui.dp(this, 40)));
                     bt.setStateListAnimator(null);
                     bt.setOnClickListener(v -> key(s));
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 78), Ui.dp(this, 78)); lp.setMargins(Ui.dp(this, 9), Ui.dp(this, 7), Ui.dp(this, 9), Ui.dp(this, 7));
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76)); lp.setMargins(Ui.dp(this, 9), Ui.dp(this, 6), Ui.dp(this, 9), Ui.dp(this, 6));
                     row.addView(bt, lp);
                 }
                 pad.addView(row);
             }
             fp = big(root, "👆  טביעת אצבע", "#7C3AED"); fp.setOnClickListener(v -> finger());
-            off = big(root, "⏹️  כבה את השעון", "#16A34A"); off.setOnClickListener(v -> { if (RingService.method(this) == ST_BTN) done("כפתור"); });
+            off = big(root, "⏹️  כבה את השעון", "#16A34A"); off.setOnClickListener(v -> { if (RingService.method() == ST_BTN) done("כפתור"); });
+            hold = big(root, "✋  החזק כדי לכבות", "#D97706");
+            hold.setOnTouchListener((v, e) -> {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) holdAt = System.currentTimeMillis();
+                else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) holdAt = 0;
+                return true;
+            });
             ScrollView sv = new ScrollView(this); sv.setBackgroundColor(Color.parseColor("#0B1220")); sv.addView(root); setContentView(sv);
             tick.run();
         }
@@ -407,48 +518,103 @@ final class Alarm {
             return b;
         }
 
+        private void newMath() {
+            Random r = new Random();
+            int a = 12 + r.nextInt(18), b = 3 + r.nextInt(7), c = 10 + r.nextInt(90);
+            mathAns = a * b + c;
+            task.setText(a + " × " + b + " + " + c + " = ?");
+        }
+
         private final Runnable tick = new Runnable() { @Override public void run() {
             if (RingService.stage == 0) { finish(); return; }
-            if (RingService.stage != lastStage) { lastStage = RingService.stage; codeOk = false; code.setLength(0); dots.setText(""); msg.setText(""); }
+            int m = RingService.method();
+            if (RingService.stage != lastStage) {
+                lastStage = RingService.stage; codeOk = false; code.setLength(0); dots.setText(""); msg.setText("");
+                mathLeft = mathN(RingActivity.this); shakes = 0; task.setText(""); mathAns = 0;
+            }
             Calendar k = Calendar.getInstance();
             clock.setText(String.format("%02d:%02d", k.get(Calendar.HOUR_OF_DAY), k.get(Calendar.MINUTE)));
-            int m = RingService.method(RingActivity.this);
             long now = System.currentTimeMillis();
+            St s = RingService.cur;
             long left = Math.max(0, (RingService.stageEnd - now) / 1000);
-            String nextTxt = RingService.stage == 1 ? "\nבעוד " + left + " שנ׳ יתחיל צלצול" : "";
-            boolean wantCode = (m == ST_CODE || (m == ST_BOTH && !codeOk) || ((m == ST_FP || m == ST_BOTH) && fpFallback && !codeOk));
+            String stg = "שלב " + RingService.stage + " מתוך " + RingService.total;
+            String nextTxt = s != null && s.sec > 0 && RingService.stage < RingService.total ? " · עוד " + dur((int) Math.max(1, left)) + " לשלב הבא" : "";
+            boolean wantCode = m == ST_CODE || (m == ST_BOTH && !codeOk) || ((m == ST_FP || m == ST_BOTH) && fpFallback && !codeOk);
             boolean wantFp = (m == ST_FP || (m == ST_BOTH && codeOk)) && !fpFallback;
+            boolean math = m == ST_MATH;
+            if (math && mathAns == 0) newMath();
+            if (!math && mathAns != 0) { task.setText(""); mathAns = 0; }
             String t;
             if (now < RingService.lockUntil) t = "🔒 אי אפשר לכבות עוד " + ((RingService.lockUntil - now) / 1000 + 1) + " שנ׳";
-            else if (m == ST_NONE) t = RingService.stage == 1 ? "📳 בשלב הזה אי אפשר לכבות" : "🔔 אי אפשר לכבות";
+            else if (m == ST_NONE) t = "📳 בשלב הזה אי אפשר לכבות";
             else if (m == ST_BTN) t = "🔔 אפשר לכבות בכפתור למטה";
+            else if (m == ST_HOLD) t = "✋ להחזיק את הכפתור " + holdSec(RingActivity.this) + " שנ׳";
+            else if (math) t = "🧮 פתור " + mathLeft + (mathLeft == 1 ? " תרגיל" : " תרגילים");
+            else if (m == ST_SHAKE) t = "📱 לנער את הטלפון: " + shakes + " מתוך " + shakeN(RingActivity.this);
             else if (wantFp) t = m == ST_BOTH ? "✅ הקוד נכון – עכשיו טביעת אצבע" : "👆 לכיבוי – טביעת אצבע";
             else t = "🔢 לכיבוי – הקש את הקוד הסודי" + (m == ST_BOTH ? " ואז טביעת אצבע" : "");
-            title.setText(t + nextTxt);
-            pad.setVisibility(wantCode ? View.VISIBLE : View.GONE);
-            dots.setVisibility(wantCode ? View.VISIBLE : View.GONE);
+            title.setText(stg + nextTxt + "\n" + t);
+            boolean pd = wantCode || math;
+            pad.setVisibility(pd ? View.VISIBLE : View.GONE);
+            dots.setVisibility(pd ? View.VISIBLE : View.GONE);
             fp.setVisibility(wantFp ? View.VISIBLE : View.GONE);
             off.setVisibility(m == ST_BTN ? View.VISIBLE : View.GONE);
-            h.postDelayed(this, 500);
+            hold.setVisibility(m == ST_HOLD ? View.VISIBLE : View.GONE);
+            if (m == ST_HOLD) {
+                int need = holdSec(RingActivity.this) * 1000;
+                if (holdAt > 0) {
+                    long held = now - holdAt;
+                    if (held >= need) { done("לחיצה ארוכה"); return; }
+                    hold.setText("✋  " + (int) (held * 100 / need) + "%");
+                } else hold.setText("✋  החזק כדי לכבות");
+            }
+            sensor(m == ST_SHAKE);
+            h.postDelayed(this, holdAt > 0 ? 100 : 400);
         }};
+
+        private void sensor(boolean on) {
+            if (on == sensorOn || sm == null) return;
+            sensorOn = on;
+            Sensor a = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            if (on && a != null) sm.registerListener(this, a, SensorManager.SENSOR_DELAY_GAME); else sm.unregisterListener(this);
+        }
+        @Override public void onSensorChanged(SensorEvent e) {
+            float x = e.values[0], y = e.values[1], z = e.values[2];
+            double g = Math.sqrt(x * x + y * y + z * z) / SensorManager.GRAVITY_EARTH;
+            long now = System.currentTimeMillis();
+            if (g > 2.0 && now - lastShake > 180) {
+                lastShake = now; shakes++;
+                if (shakes >= shakeN(this) && RingService.method() == ST_SHAKE) done("ניעור");
+            }
+        }
+        @Override public void onAccuracyChanged(Sensor s, int a) {}
 
         private void key(String s) {
             msg.setText("");
-            int m = RingService.method(this);
+            int m = RingService.method();
             if (s.equals("⌫")) { if (code.length() > 0) code.setLength(code.length() - 1); }
             else if (s.equals("✓")) {
+                if (m == ST_MATH) {
+                    boolean ok = code.toString().equals(String.valueOf(mathAns));
+                    code.setLength(0); dots.setText("");
+                    if (ok && --mathLeft <= 0) { done("תרגילי חשבון"); return; }
+                    msg.setTextColor(Color.parseColor(ok ? "#4ADE80" : "#F87171")); msg.setText(ok ? "✅ נכון" : "❌ לא נכון – תרגיל חדש");
+                    newMath(); return;
+                }
                 if (check(this, code.toString())) {
                     if (m == ST_BOTH && !fpFallback) { codeOk = true; code.setLength(0); dots.setText(""); finger(); return; }
                     if (m == ST_CODE || m == ST_BOTH || m == ST_FP) { done("קוד"); return; }
                 }
-                code.setLength(0); msg.setText("❌ קוד שגוי");
+                code.setLength(0); msg.setTextColor(Color.parseColor("#F87171")); msg.setText("❌ קוד שגוי");
             } else if (code.length() < 40) code.append(s);
+            if (m == ST_MATH) { dots.setText(code.toString()); return; }
             StringBuilder d = new StringBuilder(); for (int i = 0; i < code.length(); i++) d.append("●");
             dots.setText(d.toString());
         }
 
         private void finger() {
-            if (fpBusy || Build.VERSION.SDK_INT < 28) { if (Build.VERSION.SDK_INT < 28) { fpFallback = true; msg.setText("אין טביעת אצבע בטלפון – הקש את הקוד"); } return; }
+            if (Build.VERSION.SDK_INT < 28) { fpFallback = true; msg.setText("אין טביעת אצבע בטלפון – הקש את הקוד"); return; }
+            if (fpBusy) return;
             fpBusy = true;
             try {
                 BiometricPrompt.Builder b = new BiometricPrompt.Builder(this).setTitle("⏰ כיבוי השעון").setSubtitle("טביעת אצבע")
@@ -468,6 +634,7 @@ final class Alarm {
         }
 
         private void done(String why) {
+            sensor(false);
             RingService.stop(this, why);
             h.removeCallbacksAndMessages(null);
             finish();
@@ -476,13 +643,14 @@ final class Alarm {
         @Override protected void onResume() { super.onResume(); RingService.visible = true; }
         @Override protected void onPause() { super.onPause(); RingService.visible = false; }
         @Override public void onBackPressed() { /* אין יציאה בחזור */ }
-        @Override protected void onDestroy() { h.removeCallbacksAndMessages(null); super.onDestroy(); }
+        @Override protected void onDestroy() { sensor(false); h.removeCallbacksAndMessages(null); super.onDestroy(); }
     }
 
     // ------------------------------------------------------------------ מסך ההגדרה
     public static class SetActivity extends Activity {
         private Vibrator pv;
         private final Handler h = new Handler(Looper.getMainLooper());
+        private int sndFor = -1;
 
         @Override protected void onCreate(Bundle b) { super.onCreate(b); Ui.theme(this); getWindow().setStatusBarColor(Color.parseColor("#1E3A8A")); pv = vibrator(this); }
         @Override protected void onResume() { super.onResume(); build(); }
@@ -491,9 +659,10 @@ final class Alarm {
 
         @Override protected void onActivityResult(int req, int rc, Intent data) {
             super.onActivityResult(req, rc, data);
-            if (req == 41 && rc == RESULT_OK && data != null) {
+            if (req == 41 && rc == RESULT_OK && data != null && sndFor >= 0) {
                 Uri u = data.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
-                sp(this).edit().putString("alSound", u == null ? "none" : u.toString()).apply();
+                List<St> L = stages(this);
+                if (sndFor < L.size()) { L.get(sndFor).snd = u == null ? "none" : u.toString(); save(this, L); }
                 build();
             }
         }
@@ -530,7 +699,7 @@ final class Alarm {
             ScrollView sv = new ScrollView(this); sv.setBackgroundColor(Ui.BG);
             LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
             root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); root.setPadding(0, 0, 0, Ui.dp(this, 28)); sv.addView(root);
-            LinearLayout hero = Ui.hero(this, "⏰ שעון מעורר", "רטט שנעצר רק כמו שתגדיר, ואחריו צלצול");
+            LinearLayout hero = Ui.hero(this, "⏰ שעון מעורר", "שלבים של רטט וצלצול – כל אחד נעצר רק כמו שתגדיר");
             TextView back = Ui.text(this, "→ חזרה", 16, Color.WHITE, true); back.setPadding(0, 0, 0, Ui.dp(this, 12));
             back.setOnClickListener(v -> finish()); hero.addView(back, 0); root.addView(hero);
 
@@ -552,9 +721,9 @@ final class Alarm {
 
             // --- השעה ---
             LinearLayout tc = fold(root, "when", "🕖 מתי · " + String.format("%02d:%02d", p.getInt("alH", 7), p.getInt("alM", 0)) + (p.getBoolean("alOn", false) ? "" : " · כבוי"), true);
-            TextView big = Ui.text(this, String.format("%02d:%02d", p.getInt("alH", 7), p.getInt("alM", 0)), 48, Ui.INK, true);
-            big.setGravity(Gravity.CENTER); tc.addView(big);
-            big.setOnClickListener(v -> pickTime());
+            TextView bigT = Ui.text(this, String.format("%02d:%02d", p.getInt("alH", 7), p.getInt("alM", 0)), 48, Ui.INK, true);
+            bigT.setGravity(Gravity.CENTER); tc.addView(bigT);
+            bigT.setOnClickListener(v -> pickTime());
             Ui.button(this, tc, "✏️ שנה שעה", false, v -> pickTime());
             LinearLayout days = new LinearLayout(this); days.setGravity(Gravity.CENTER); days.setPadding(0, Ui.dp(this, 10), 0, 0);
             int dm = p.getInt("alDays", 127);
@@ -576,35 +745,37 @@ final class Alarm {
             TextView st = Ui.text(this, err != null ? "⚠️ " + err : (p.getBoolean("alOn", false) ? "✅ יצלצל " : "") + when(next(this)), 15, err != null ? Ui.WARN : Ui.OK, true);
             st.setPadding(0, Ui.dp(this, 6), 0, 0); tc.addView(st);
 
-            // --- איך זה יתנהג ---
+            // --- מה יקרה ---
             LinearLayout sc = Ui.card(this, root, "📋 מה יקרה");
             sc.addView(Ui.text(this, summary(this), 14, Ui.INK, false));
 
-            int[] s1o = {10, 30, 60, 120, 180, 300, 600};
-            LinearLayout c1c = fold(root, "s1", "1️⃣ רטט ראשון · " + dur(s1Sec(this)) + " · " + STOP[s1Stop(this)], false);
-            row(c1c, "⏱️ אורך", dur(s1Sec(this)), () -> pickSec("אורך הרטט הראשון", s1o, "al1Sec", s1Sec(this), 5, 3600, false));
-            row(c1c, "📳 סוג רטט", VIB[s1Vib(this)], () -> pickVib("al1Vib", s1Vib(this), s1Pow(this)));
-            row(c1c, "💪 עוצמה", POW[s1Pow(this)], () -> pick("עוצמת הרטט", POW, s1Pow(this), i -> { p.edit().putInt("al1Pow", i).apply(); vibrate(pv, s1Vib(this) == 6 ? 1 : s1Vib(this), POW_A[i], false); }));
-            row(c1c, "🛑 איך מכבים", STOP[s1Stop(this)], () -> pick("כיבוי בשלב הראשון", STOP, s1Stop(this), i -> p.edit().putInt("al1Stop", i).apply()));
+            // --- השלבים ---
+            final List<St> L = stages(this);
+            for (int i = 0; i < L.size(); i++) stageCard(root, L, i);
+            if (L.size() < MAX_STAGES) Ui.button(this, root, "➕ הוסף שלב", false, v -> {
+                List<St> M = stages(this); St n = M.get(M.size() - 1).copy(); M.add(n); save(this, M);
+                OPEN.put("st" + (M.size() - 1), true); build();
+            });
 
-            int[] s2o = {60, 180, 300, 600, 900, 1800};
-            LinearLayout c2c = fold(root, "s2", "2️⃣ רטט + צלצול · " + (s2Min(this) == 0 ? "עד שמכבים" : dur(s2Min(this) * 60)) + " · " + STOP[s2Stop(this)], false);
-            row(c2c, "⏱️ אורך", s2Min(this) == 0 ? "עד שמכבים (עד שעה)" : dur(s2Min(this) * 60), () -> pickSec("אורך השלב השני", s2o, "al2Min", s2Min(this) * 60, 60, 3600, true));
-            row(c2c, "📳 סוג רטט", VIB[s2Vib(this)], () -> pickVib("al2Vib", s2Vib(this), s2Pow(this)));
-            row(c2c, "💪 עוצמה", POW[s2Pow(this)], () -> pick("עוצמת הרטט", POW, s2Pow(this), i -> { p.edit().putInt("al2Pow", i).apply(); vibrate(pv, s2Vib(this) == 6 ? 1 : s2Vib(this), POW_A[i], false); }));
-            row(c2c, "🎵 צליל", soundName(), this::pickSound);
-            String[] vols = {"לפי הטלפון", "50%", "70%", "85%", "100%"}; int[] volv = {-1, 50, 70, 85, 100};
-            int vi0 = 0; for (int i = 0; i < volv.length; i++) if (volv[i] == vol(this)) vi0 = i;
-            final int vi = vi0;
-            row(c2c, "🔊 ווליום", vols[vi], () -> pick("ווליום הצלצול", vols, vi, i -> p.edit().putInt("alVol", volv[i]).apply()));
-            sw(c2c, "📈 הצלצול עולה בהדרגה (30 שנ׳)", "alRamp", ramp(this));
-            row(c2c, "🛑 איך מכבים", STOP[s2Stop(this)], () -> pick("כיבוי בשלב השני", STOP, s2Stop(this), i -> p.edit().putInt("al2Stop", i).apply()));
-            sw(c2c, "🔁 לא כיבית עד הסוף – מתחיל שוב משלב 1 (עד 3 סבבים)", "alAgain", again(this));
+            // --- כללי ---
+            LinearLayout gc = fold(root, "gen", "⚙️ כללי · התראה " + (preMin(this) > 0 ? preMin(this) + " דק׳ לפני" : "כבויה") + " · " + (rounds(this) == 1 ? "סבב אחד" : rounds(this) + " סבבים"), false);
+            row(gc, "🔔 התראה צפה לפני", preMin(this) > 0 ? preMin(this) + " דק׳ לפני" : "כבויה",
+                    () -> slider("🔔 התראה לפני הצלצול (במסך הבית ובנעילה)", range(0, 120, 5), preMin(this), x -> x == 0 ? "כבויה" : x + " דק׳ לפני", null, false, x -> { sp(this).edit().putInt("alPre", x).apply(); schedule(this); }, null));
+            row(gc, "🔒 ממתי אפשר לכבות", lockSec(this) == 0 ? "מההתחלה" : "אחרי " + dur(lockSec(this)),
+                    () -> slider("🔒 זמן מההתחלה שבו שום דרך לא מכבה", durVals(0), lockSec(this), x -> x == 0 ? "מההתחלה" : "אחרי " + dur(x), null, false, x -> sp(this).edit().putInt("alLock", x).apply(), null));
+            row(gc, "🔁 סבבים", rounds(this) == 1 ? "סבב אחד" : rounds(this) + " סבבים",
+                    () -> slider("🔁 לא כיבית עד סוף השלב האחרון – מתחיל שוב משלב 1", range(1, 10, 1), rounds(this), x -> x == 1 ? "סבב אחד ונעצר" : x + " סבבים", null, false, x -> sp(this).edit().putInt("alRounds", x).apply(), null));
+            row(gc, "📈 הצליל עולה בהדרגה", rampSec(this) == 0 ? "לא – מיד חזק" : "ב-" + dur(rampSec(this)),
+                    () -> slider("📈 הצלצול עולה בהדרגה", range(0, 180, 5), rampSec(this), x -> x == 0 ? "לא – מיד בעוצמה מלאה" : "ב-" + dur(x), null, false, x -> sp(this).edit().putInt("alRampSec", x).apply(), null));
+            Ui.button(this, gc, "🔔 הצג את ההתראה לדוגמה", false, v -> preShow(this, System.currentTimeMillis() + Math.max(1, preMin(this)) * 60_000L));
 
-            int[] lo = {0, 15, 30, 60, 120, 300};
-            LinearLayout lc = fold(root, "lock", "🔒 ממתי אפשר לכבות · " + (lockSec(this) == 0 ? "מההתחלה" : "אחרי " + dur(lockSec(this))), false);
-            Ui.note(this, lc, "זמן מההתחלה שבו שום דרך לא מכבה – גם לא קוד או טביעת אצבע.");
-            row(lc, "⏱️ נעילה", lockSec(this) == 0 ? "מההתחלה" : dur(lockSec(this)) + " ראשונות", () -> pickSec("ממתי אפשר לכבות", lo, "alLock", lockSec(this), 0, 3600, false));
+            LinearLayout oc = fold(root, "stopset", "🛑 הגדרות הכיבוי · " + mathN(this) + " תרגילים · " + shakeN(this) + " נענועים · " + holdSec(this) + " שנ׳", false);
+            row(oc, "🧮 תרגילי חשבון", mathN(this) + (mathN(this) == 1 ? " תרגיל" : " תרגילים"),
+                    () -> slider("🧮 כמה תרגילים לפתור ברצף", range(1, 10, 1), mathN(this), x -> x + (x == 1 ? " תרגיל" : " תרגילים"), null, false, x -> sp(this).edit().putInt("alMathN", x).apply(), null));
+            row(oc, "📱 ניעור", shakeN(this) + " נענועים",
+                    () -> slider("📱 כמה נענועים חזקים", range(10, 150, 5), shakeN(this), x -> x + " נענועים", null, false, x -> sp(this).edit().putInt("alShakeN", x).apply(), null));
+            row(oc, "✋ לחיצה ארוכה", holdSec(this) + " שנ׳",
+                    () -> slider("✋ כמה זמן להחזיק את הכפתור", range(2, 30, 1), holdSec(this), x -> x + " שנ׳", null, false, x -> sp(this).edit().putInt("alHold", x).apply(), null));
 
             // --- הרשאות ---
             NotificationManager nm = getSystemService(NotificationManager.class);
@@ -617,19 +788,58 @@ final class Alarm {
             int ok = (exact ? 1 : 0) + (nt ? 1 : 0) + (fs ? 1 : 0) + (ov ? 1 : 0) + (batt ? 1 : 0);
             LinearLayout pc = fold(root, "perm", "🔐 הרשאות · " + ok + " מתוך 5" + (ok == 5 ? " ✓" : ""), ok < 5);
             Ui.step(this, pc, 1, exact, "שעון מדויק", "כדי שיתחיל בדיוק בזמן", "פתח", v -> open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM));
-            Ui.step(this, pc, 2, nt, "התראות", "בלי זה המסך לא נפתח", "אפשר", v -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 4));
+            Ui.step(this, pc, 2, nt, "התראות", "בלי זה המסך וההתראה לפני לא מופיעים", "אפשר", v -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 4));
             Ui.step(this, pc, 3, fs, "מסך מלא מעל הנעילה", "המסך של השעון נפתח על מסך כבוי", "פתח", v -> open("android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT"));
             Ui.step(this, pc, 4, ov, "הצגה מעל אפליקציות", "כדי שיציאה מהמסך תחזיר אותו מיד", "פתח", v -> open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION));
             Ui.step(this, pc, 5, batt, "בלי חיסכון סוללה", "אחרת הטלפון עלול לעצור את השעון בלילה", "פתח", v -> open(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS));
             if (Build.MANUFACTURER.toLowerCase().matches(".*(xiaomi|redmi|poco).*"))
-                Ui.note(this, pc, "בשיאומי: בהגדרות האפליקציה ← \"הרשאות נוספות\" ← להדליק \"הצגת חלונות קופצים בזמן ריצה ברקע\" ו\"הצגה במסך הנעילה\".");
+                Ui.note(this, pc, "בשיאומי: בהגדרות האפליקציה ← \"הרשאות נוספות\" ← להדליק \"הצגת חלונות קופצים בזמן ריצה ברקע\" ו\"הצגה במסך הנעילה\"; ובהתראות ← \"⏰ לפני השעון המעורר\" ← \"התראות צפות\".");
 
             LinearLayout xc = fold(root, "test", "🧪 בדיקה", false);
-            Ui.note(this, xc, "בעוד 5 שניות, עם כל ההגדרות שלך אבל בקיצור: שלב 1 עד 10 שנ׳, שלב 2 עד 30 שנ׳, נעילה עד 5 שנ׳.");
+            Ui.note(this, xc, "בעוד 5 שניות, עם כל ההגדרות שלך אבל בקיצור: כל שלב עד 10 שנ׳ (עם צלצול – עד 30), נעילה עד 5 שנ׳.");
             Ui.button(this, xc, "🧪 נסה עכשיו", false, v -> { testSoon(this); Ui.note(this, xc, "⏳ מתחיל בעוד 5 שניות – אפשר לכבות את המסך"); });
             Ui.note(this, xc, "חשוב לדעת: כיבוי של הטלפון כולו או \"עצירה בכוח\" של האפליקציה בהגדרות כן יעצרו את השעון – את זה אנדרואיד לא מאפשר לחסום.");
             show(sv);
         }
+
+        /** כרטיס של שלב אחד */
+        private void stageCard(LinearLayout root, List<St> L0, final int i) {
+            final St s = L0.get(i);
+            LinearLayout c = fold(root, "st" + i, "שלב " + (i + 1) + " · " + stLine(s), false);
+            row(c, "⏱️ אורך", dur(s.sec), () -> slider("⏱️ אורך שלב " + (i + 1), durVals(5), s.sec <= 0 ? 600 : s.sec, Alarm::dur, "עד שמכבים (עד שעה)", s.sec <= 0,
+                    x -> edit(i, t -> t.sec = x), null));
+            row(c, "📳 סוג רטט", VIB[s.vib], () -> pickVib(i));
+            row(c, "💪 עוצמת רטט", s.pow + "%", () -> slider("💪 עוצמת הרטט", range(5, 100, 5), s.pow, x -> x + "%", null, false,
+                    x -> edit(i, t -> t.pow = x), x -> { St q = stages(this).get(i); vibrate(pv, q.vib, amp(x), q.speed, false); }));
+            row(c, "🎚️ קצב", speedName(s.speed), () -> slider("🎚️ קצב הרטט", range(25, 300, 25), s.speed, SetActivity::speedName, null, false,
+                    x -> edit(i, t -> t.speed = x),
+                    x -> { St q = stages(this).get(i); vibrate(pv, q.vib, amp(q.pow), x, true); h.removeCallbacksAndMessages(null); h.postDelayed(() -> pv.cancel(), 3000); }));
+            row(c, "🎵 צליל", soundName(s.snd), () -> pick("🎵 צליל בשלב " + (i + 1), new String[]{"🔇 בלי צליל – רק רטט", "⏰ צליל השעון של הטלפון", "🎶 לבחור צליל…"},
+                    "none".equals(s.snd) ? 0 : s.snd.isEmpty() ? 1 : 2, x -> { if (x == 0) edit(i, t -> t.snd = "none"); else if (x == 1) edit(i, t -> t.snd = ""); else pickSound(i); }));
+            if (s.sound()) row(c, "🔊 ווליום", s.vol < 0 ? "לפי הטלפון" : s.vol + "%", () -> slider("🔊 ווליום הצלצול", range(5, 100, 5), s.vol < 0 ? 85 : s.vol, x -> x + "%",
+                    "לפי הווליום של הטלפון", s.vol < 0, x -> edit(i, t -> t.vol = x == 0 ? -1 : x), null));
+            row(c, "🛑 איך מכבים", STOP[s.stop], () -> pick("🛑 כיבוי בשלב " + (i + 1), STOP, s.stop, x -> edit(i, t -> t.stop = x)));
+            LinearLayout bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER); bar.setPadding(0, Ui.dp(this, 8), 0, 0);
+            if (i > 0) mini(bar, "⬆️ למעלה", v -> { List<St> M = stages(this); St x = M.remove(i); M.add(i - 1, x); save(this, M); build(); });
+            if (i < L0.size() - 1) mini(bar, "⬇️ למטה", v -> { List<St> M = stages(this); St x = M.remove(i); M.add(i + 1, x); save(this, M); build(); });
+            if (L0.size() < MAX_STAGES) mini(bar, "📄 שכפל", v -> { List<St> M = stages(this); M.add(i + 1, M.get(i).copy()); save(this, M); build(); });
+            if (L0.size() > 1) mini(bar, "🗑️ מחק", v -> Ui.dialog(this).setTitle("למחוק את שלב " + (i + 1) + "?").setPositiveButton("🗑️ מחק", (d, w) -> {
+                List<St> M = stages(this); if (M.size() > 1) { M.remove(i); save(this, M); OPEN.clear(); } build(); }).setNegativeButton("ביטול", null).show());
+            c.addView(bar);
+        }
+
+        static String speedName(int x) { return x + "%" + (x == 100 ? " (רגיל)" : x < 100 ? " (איטי)" : " (מהיר)"); }
+
+        private void mini(LinearLayout bar, String s, View.OnClickListener l) {
+            TextView t = Ui.text(this, s, 13, Ui.PRI, true); t.setGravity(Gravity.CENTER);
+            t.setBackground(Ui.round(Ui.SOFT, Ui.dp(this, 12))); t.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+            t.setOnClickListener(l);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1); lp.setMargins(Ui.dp(this, 3), 0, Ui.dp(this, 3), 0);
+            bar.addView(t, lp);
+        }
+
+        interface Ed { void on(St s); }
+        private void edit(int i, Ed e) { List<St> M = stages(this); if (i < M.size()) { e.on(M.get(i)); save(this, M); } build(); }
 
         /** שורת הגדרה: שם + הערך הנוכחי, לחיצה = בחירה */
         private void row(LinearLayout parent, String name, String value, Runnable click) {
@@ -641,80 +851,72 @@ final class Alarm {
             parent.addView(r); parent.addView(Ui.divider(this));
         }
 
-        private void sw(LinearLayout parent, String text, String key, boolean on) {
-            Switch s = new Switch(this); s.setText(text); s.setTextSize(15); s.setTextColor(Ui.INK); s.setChecked(on);
-            s.setPadding(0, Ui.dp(this, 10), 0, Ui.dp(this, 10));
-            s.setOnCheckedChangeListener((x, b) -> { sp(this).edit().putBoolean(key, b).apply(); build(); });
-            parent.addView(s); parent.addView(Ui.divider(this));
-        }
-
         interface Pick { void on(int i); }
+        interface Fmt { String of(int v); }
         private void pick(String title, String[] items, int cur, Pick done) {
-            Ui.dialog(this).setTitle(title).setSingleChoiceItems(items, cur, (d, i) -> { done.on(i); d.dismiss(); build(); })
+            Ui.dialog(this).setTitle(title).setSingleChoiceItems(items, cur, (d, i) -> { d.dismiss(); done.on(i); build(); })
                     .setNegativeButton("סגור", null).show();
         }
 
+        /** פס גרירה על רשימת ערכים, עם − / +; extra = מתג נוסף ("עד שמכבים" / "לפי הטלפון") שנשמר כ-0; preview – בעזיבת הפס */
+        private void slider(String title, int[] vals, int cur, Fmt fmt, String extra, boolean extraOn, Pick done, Pick preview) {
+            int idx = 0, best = Integer.MAX_VALUE;
+            for (int i = 0; i < vals.length; i++) if (Math.abs(vals[i] - cur) < best) { best = Math.abs(vals[i] - cur); idx = i; }
+            LinearLayout v = new LinearLayout(this); v.setOrientation(LinearLayout.VERTICAL); v.setPadding(Ui.dp(this, 22), Ui.dp(this, 14), Ui.dp(this, 22), Ui.dp(this, 6));
+            final TextView val = Ui.text(this, fmt.of(vals[idx]), 26, Ui.INK, true); val.setGravity(Gravity.CENTER); v.addView(val);
+            final SeekBar sb = new SeekBar(this); sb.setMax(vals.length - 1); sb.setProgress(idx); sb.setPadding(Ui.dp(this, 8), Ui.dp(this, 18), Ui.dp(this, 8), Ui.dp(this, 18));
+            v.addView(sb);
+            LinearLayout pm = new LinearLayout(this); pm.setGravity(Gravity.CENTER);
+            mini(pm, "−", x -> sb.setProgress(Math.max(0, sb.getProgress() - 1)));
+            mini(pm, "+", x -> sb.setProgress(Math.min(sb.getMax(), sb.getProgress() + 1)));
+            v.addView(pm);
+            final Switch ex = extra != null ? new Switch(this) : null;
+            if (ex != null) {
+                ex.setText(extra); ex.setTextSize(15); ex.setTextColor(Ui.INK); ex.setChecked(extraOn); ex.setPadding(0, Ui.dp(this, 14), 0, 0);
+                sb.setEnabled(!extraOn); if (extraOn) val.setText(extra);
+                ex.setOnCheckedChangeListener((b, on) -> { sb.setEnabled(!on); val.setText(on ? extra : fmt.of(vals[sb.getProgress()])); });
+                v.addView(ex);
+            }
+            sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar s, int pr, boolean u) { val.setText(fmt.of(vals[pr])); if (!u && preview != null) preview.on(vals[pr]); }
+                @Override public void onStartTrackingTouch(SeekBar s) {}
+                @Override public void onStopTrackingTouch(SeekBar s) { if (preview != null) preview.on(vals[s.getProgress()]); }
+            });
+            Ui.dialog(this).setTitle(title).setView(v).setPositiveButton("💾 שמור", (d, w) -> {
+                done.on(ex != null && ex.isChecked() ? 0 : vals[sb.getProgress()]);
+                build();
+            }).setNegativeButton("ביטול", null).setOnDismissListener(d -> { if (pv != null) pv.cancel(); }).show();
+        }
+
         /** סוג רטט – כל בחירה מרטטת 3 שנ׳ לדוגמה; נשאר פתוח עד "סגור" */
-        private void pickVib(String key, int cur, int pow) {
-            Ui.dialog(this).setTitle("📳 סוג רטט (נוגעים – מרגישים)").setSingleChoiceItems(VIB, cur, (d, i) -> {
-                sp(this).edit().putInt(key, i).apply();
-                vibrate(pv, i == 6 ? 1 : i, i == 6 ? POW_A[0] : POW_A[pow], true);
+        private void pickVib(int i) {
+            St s = stages(this).get(i);
+            Ui.dialog(this).setTitle("📳 סוג רטט (נוגעים – מרגישים)").setSingleChoiceItems(VIB, s.vib, (d, x) -> {
+                List<St> M = stages(this); M.get(i).vib = x; save(this, M);
+                vibrate(pv, x, x == 6 ? amp(35) : amp(M.get(i).pow), M.get(i).speed, true);
                 h.removeCallbacksAndMessages(null); h.postDelayed(() -> pv.cancel(), 3000);
             }).setPositiveButton("סגור", null).setOnDismissListener(d -> { pv.cancel(); build(); }).show();
         }
 
-        /** משך: רשימה + "מספר אחר"; minutes=true → נשמר בדקות ויש גם "עד שמכבים" */
-        private void pickSec(String title, int[] opts, String key, int cur, int min, int max, boolean minutes) {
-            int n = opts.length + (minutes ? 2 : 1);
-            String[] L = new String[n]; int sel = -1;
-            for (int i = 0; i < opts.length; i++) { L[i] = opts[i] == 0 ? "מההתחלה" : dur(opts[i]); if (opts[i] == cur) sel = i; }
-            if (minutes) { L[opts.length] = "עד שמכבים (עד שעה)"; if (cur == 0) sel = opts.length; }
-            L[n - 1] = "✏️ מספר אחר…";
-            final int fs = sel;
-            Ui.dialog(this).setTitle(title).setSingleChoiceItems(L, fs, (d, i) -> {
-                d.dismiss();
-                if (i < opts.length) save(key, opts[i], minutes);
-                else if (minutes && i == opts.length) sp(this).edit().putInt(key, 0).apply();
-                else { custom(title, key, min, max, minutes); return; }
-                build();
-            }).setNegativeButton("סגור", null).show();
-        }
-
-        private void save(String key, int sec, boolean minutes) { sp(this).edit().putInt(key, minutes ? Math.max(1, sec / 60) : sec).apply(); }
-
-        private void custom(String title, String key, int min, int max, boolean minutes) {
-            EditText e = new EditText(this); e.setInputType(InputType.TYPE_CLASS_NUMBER); e.setHint(minutes ? "דקות" : "שניות");
-            e.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), Ui.dp(this, 14));
-            Ui.dialog(this).setTitle(title + (minutes ? " (בדקות)" : " (בשניות)")).setView(e).setPositiveButton("💾 שמור", (d, w) -> {
-                try {
-                    int v = Integer.parseInt(e.getText().toString().trim());
-                    int sec = minutes ? v * 60 : v;
-                    sec = Math.max(min, Math.min(max, sec));
-                    save(key, sec, minutes);
-                } catch (Exception ignored) {}
-                build();
-            }).setNegativeButton("ביטול", null).show();
-        }
-
-        private String soundName() {
-            String s = sound(this);
-            if ("none".equals(s)) return "בלי צליל (רק רטט)";
+        private String soundName(String s) {
+            if ("none".equals(s)) return "בלי – רק רטט";
             try {
                 Uri u = s.isEmpty() ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) : Uri.parse(s);
                 String n = RingtoneManager.getRingtone(this, u).getTitle(this);
-                return (s.isEmpty() ? "ברירת מחדל: " : "") + n;
-            } catch (Exception e) { return "צליל השעון של הטלפון"; }
+                return n.length() > 22 ? n.substring(0, 22) + "…" : n;
+            } catch (Exception e) { return "צליל השעון"; }
         }
 
-        private void pickSound() {
-            String s = sound(this);
-            Intent i = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+        private void pickSound(int i) {
+            sndFor = i;
+            String s = stages(this).get(i).snd;
+            Intent in = new Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM | RingtoneManager.TYPE_RINGTONE)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "🎵 צליל לשעון המעורר")
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "🎵 צליל לשלב " + (i + 1))
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
                     .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, false)
-                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, "none".equals(s) ? null : s.isEmpty() ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) : Uri.parse(s));
-            try { startActivityForResult(i, 41); } catch (Exception ignored) {}
+                    .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, "none".equals(s) || s.isEmpty() ? RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) : Uri.parse(s));
+            try { startActivityForResult(in, 41); } catch (Exception ignored) {}
         }
 
         private EditText field(LinearLayout parent, String hint) {
