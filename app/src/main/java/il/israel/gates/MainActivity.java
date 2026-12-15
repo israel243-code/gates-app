@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         LocalEngine.init(this);
         Brand.apply(this); // 21/11: "העוזר שלי" למנהל
         if (Prefs.carScreen(this)) { Net.start(this); ClipAgent.start(this); } // 📶 סים של הרכב כשאין אינטרנט ברשת הרגילה // 🎥 22/11: גם בפתיחת האפליקציה ברכב, לא רק כשמשדרים מיקום
-        { final android.content.Context x = getApplicationContext(); new Thread(() -> WorkoutService.sendPending(x)).start(); } // 🏃 אימונים שלא נשלחו
+        { final android.content.Context x = getApplicationContext(); new Thread(() -> { WorkoutService.sendPending(x); MeetingRecService.sendPending(x); }).start(); } // 🏃 אימונים / 🎙️ הקלטות פגישה שלא נשלחו
         // 🔐 26/11: התקנה חדשה אחרי מעבר לחתימה חדשה – ההגדרות מהאפליקציה הקודמת (ברכב: מהתסריט; בטלפון: מלוח ההעתקה)
         Updater.NEW = Migrate.onNewKey(this);
         if (!Migrate.importIfFresh(this, getIntent().getStringExtra("restore"))) Migrate.importFromClipboard(this);
@@ -713,6 +713,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void wkPause() { if (!ok()) return; WorkoutService.togglePause(); }
         @JavascriptInterface public void wkStop() { if (!ok()) return; runOnUiThread(() -> WorkoutService.finish(MainActivity.this)); }
         @JavascriptInterface public String wkState() { return WorkoutService.state(MainActivity.this); }
+        // 🎙️ 15/12: הקלטת פגישה ברקע (MeetingRecService) – מהכפתור בדשבורד ומהפס האדום
+        @JavascriptInterface public String mtgStart() { if (!ok()) return "no"; return MeetingRecService.begin(MainActivity.this); }
+        @JavascriptInterface public void mtgPause() { if (!ok()) return; MeetingRecService.togglePause(MainActivity.this); }
+        @JavascriptInterface public void mtgStop() { if (!ok()) return; MeetingRecService.finish(MainActivity.this); }
+        @JavascriptInterface public String mtgState() { return MeetingRecService.state(MainActivity.this); }
         @JavascriptInterface public void uploadLog() { if (!ok()) return; LocalEngine.log("📤 נשלח לבדיקה מהדשבורד"); final android.content.Context x = getApplicationContext(); new Thread(() -> LocalEngine.upload(x)).start(); }
         /** מצב קצר לשורת המצב בראש הדף: האם משדר, למה לא, ומה קרה אחרון */
         @JavascriptInterface public String lastLog() { synchronized (LocalEngine.LOG) { return LocalEngine.LOG.isEmpty() ? "" : LocalEngine.LOG.get(0); } }

@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" /> <!-- 🎙️ 15/12: הקלטת פגישה ברקע -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
@@ -81,6 +82,7 @@
 
         <service android:name=".NoteJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".WorkoutService" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".MeetingRecService" android:exported="false" android:foregroundServiceType="microphone" /> <!-- 🎙️ 15/12: הקלטת פגישה ברקע -->
         <service
             android:name=".LocService"
             android:exported="false"

@@ -43,6 +43,7 @@ public class NoteJob extends JobService {
 
     static void check(Context c) throws Exception {
         try { Updater.notifyIfNew(c); } catch (Exception e) { /* בפעם הבאה */ }
+        try { MeetingRecService.sendPending(c); } catch (Exception e) { /* 🎙️ 15/12: הקלטות פגישה שלא נשלחו */ }
         String admin = Prefs.admin(c);
         if (!Prefs.isDash(admin)) return;
         String base = admin.split("#")[0].replaceAll("/+$", "");
