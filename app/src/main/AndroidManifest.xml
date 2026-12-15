@@ -50,8 +50,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
-            <!-- קישור אורח שנפתח בטלפון: "לפתוח באפליקציה?" -->
-            <intent-filter>
+            <!-- קישור אורח שנפתח בטלפון. 15/12: autoVerify + /.well-known/assetlinks.json באתר = נפתח ישר באפליקציה בלי לשאול -->
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
