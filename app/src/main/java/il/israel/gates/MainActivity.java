@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
         show();
         openHash(getIntent()); // 🔔 14/12: לחיצה על התראה / קישור עם ‎#round – ישר לשולחן העגול
         NoteJob.schedule(this);
+        if (doUpdate(getIntent())) return;
         Updater.check(this, true); // פעם ביום: חלון רק אם יש גרסה חדשה
     }
 
@@ -64,8 +65,17 @@ public class MainActivity extends Activity {
         if (un != null && web != null && un.startsWith("https://")) { web.loadUrl(un); return; }
         String once = i.getStringExtra("loadOnce"); // 📸 22/11: אחרי צילום מסך – עורך + שאלה מה לעשות
         if (once != null && web != null && Prefs.valid(Prefs.url(this)) && once.startsWith("https://")) { web.loadUrl(once); return; }
+        if (doUpdate(i)) return;
         if (take(i)) show();
         openHash(i);
+    }
+
+    /** 🆕 15/12: לחיצה על ההתראה "יש עדכון" – הורדה והתקנה מיד */
+    private boolean doUpdate(Intent i) {
+        if (i == null || !i.getBooleanExtra("doUpdate", false)) return false;
+        i.removeExtra("doUpdate");
+        Updater.install(this);
+        return true;
     }
 
     /** 🔔 14/12: התראה מהעוזר ("openHash") או קישור לדשבורד עם ‎#round (נשמר בלי ה-#) – פותחים את הדשבורד באותו מקום. */

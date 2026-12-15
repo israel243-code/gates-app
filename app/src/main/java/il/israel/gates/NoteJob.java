@@ -23,8 +23,7 @@ public class NoteJob extends JobService {
     private static final int JOB_ID = 7301;
     private static final String CH = "assistant_notes";
 
-    static void schedule(Context c) {
-        if (!Prefs.isDash(Prefs.admin(c))) return;
+    static void schedule(Context c) { // 15/12: לכולם – גם בדיקת עדכונים לאפליקציה (Updater.notifyIfNew); התראות העוזר רק במצב מנהל
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js == null || js.getPendingJob(JOB_ID) != null) return;
         JobInfo.Builder b = new JobInfo.Builder(JOB_ID, new ComponentName(c, NoteJob.class))
@@ -43,6 +42,7 @@ public class NoteJob extends JobService {
     public boolean onStopJob(JobParameters p) { return true; }
 
     static void check(Context c) throws Exception {
+        try { Updater.notifyIfNew(c); } catch (Exception e) { /* בפעם הבאה */ }
         String admin = Prefs.admin(c);
         if (!Prefs.isDash(admin)) return;
         String base = admin.split("#")[0].replaceAll("/+$", "");

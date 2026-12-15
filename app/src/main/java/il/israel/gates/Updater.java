@@ -145,4 +145,34 @@ final class Updater {
             });
         }).start();
     }
+
+    /** 🆕 15/12 (הבעלים: "עדכונים ישירים מתוך האפליקציה, לא רק הודעות בוואטסאפ"): נקרא מ-NoteJob ברקע (כל ~15 דק׳) –
+     *  גרסה חדשה ב-GitHub = התראה אחת בטלפון "יש עדכון", לחיצה = הורדה והתקנה בתוך האפליקציה. */
+    static void notifyIfNew(Context c) {
+        android.content.SharedPreferences sp = c.getSharedPreferences("gates", Context.MODE_PRIVATE);
+        if (System.currentTimeMillis() - sp.getLong("updBg", 0) < 25 * 60 * 1000L) return; // GitHub: לא יותר מפעמיים בשעה
+        sp.edit().putLong("updBg", System.currentTimeMillis()).apply();
+        NEW = Migrate.onNewKey(c);
+        int lv = 0;
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL(api()).openConnection();
+            h.setConnectTimeout(10000); h.setReadTimeout(10000); h.setRequestProperty("User-Agent", "GatesApp");
+            try (InputStream in = h.getInputStream(); Scanner s = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+                Matcher m = Pattern.compile("b1\\.(\\d+)").matcher(new JSONObject(s.hasNext() ? s.next() : "{}").optString("name", ""));
+                if (m.find()) lv = Integer.parseInt(m.group(1));
+            }
+        } catch (Exception e) { return; }
+        known = lv;
+        if (lv <= current(c) || lv <= sp.getInt("updNoted", 0)) return;
+        sp.edit().putInt("updNoted", lv).apply();
+        android.app.NotificationManager nm = c.getSystemService(android.app.NotificationManager.class);
+        if (nm == null) return;
+        nm.createNotificationChannel(new android.app.NotificationChannel("app_updates", "עדכוני האפליקציה", android.app.NotificationManager.IMPORTANCE_HIGH));
+        Intent i = new Intent(c, MainActivity.class).putExtra("doUpdate", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        android.app.PendingIntent pi = android.app.PendingIntent.getActivity(c, 7390, i, android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+        android.app.Notification n = new android.app.Notification.Builder(c, "app_updates").setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle("🆕 יש עדכון לאפליקציה").setContentText("עדכון " + Math.max(1, lv - BASE) + " מוכן. לחץ כדי לעדכן עכשיו.")
+            .setContentIntent(pi).setAutoCancel(true).build();
+        try { nm.notify(7390, n); } catch (SecurityException e) { /* אין הרשאת התראות */ }
+    }
 }
