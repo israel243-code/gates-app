@@ -17,8 +17,9 @@ import android.widget.RemoteViews;
 final class QuickGo {
     private QuickGo() {}
 
-    static final String[] KEYS = {"tasks", "mtg", "gates", "chat", "grants", "money", "car"};
-    static final String[] LABELS = {"📋 משימות", "🎙️ הקלטת פגישה", "🚪 שערים", "💬 צ'אט", "💼 עבודה", "💰 כסף", "🚗 רכב"};
+    // 18/12 (הבעלים: "לכל מה שיש בכלים, וגם למסך הבית"): המסכים הראשיים + כל הכלים בדשבורד (dash-ui goDeep)
+    static final String[] KEYS = {"home", "tasks", "money", "fit", "grants", "chat", "mtg", "tmap", "gates", "share", "map", "router", "charge", "conn", "help", "ideas", "clips", "cal", "files", "claude", "ppl", "fb", "mkt", "fdb", "sig", "sec", "gpt", "rnd", "car", "alarm"};
+    static final String[] LABELS = {"🏠 מסך הבית", "📋 משימות", "💰 כסף", "🏃 כושר", "💼 עבודה", "💬 צ'אט", "🎙️ הקלטת פגישה", "🗺️ שמות ותגיות", "🚪 שערים", "🔗 קישורים ומשתמשים", "🛠️ ניהול שערים", "📡 הנתב בבית", "🔌 עמדות טעינה", "🩺 חיבורים ומערכת", "🤖 מה אפשר לכתוב לבוט", "💡 רעיונות לפיתוח", "🎥 קליפים מהרכב", "📅 יומן גוגל", "📁 הקבצים שלי", "🤖 חשבונות Claude", "👤 אנשים", "📘 חיבור פייסבוק", "🛒 סוכן מרקטפלייס", "🔑 מאגר המשפחות", "✍️ מסמכים לחתימה", "🔐 בדיקות אבטחה", "🔍 בדיקות שרתים נוספים", "🗣️ שולחן עגול", "🚗 הרכב", "⏰ שעון מעורר"};
 
     static boolean admin(Context c) { return Prefs.isDash(Prefs.admin(c)); }
     static String key(Context c) {
