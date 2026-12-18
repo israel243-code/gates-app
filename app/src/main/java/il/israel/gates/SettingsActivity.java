@@ -269,6 +269,22 @@ public class SettingsActivity extends Activity {
             });
         }
 
+        // --- 📲 18/12: לאן מובילים הכפתור במרכז הבקרה והווידג'ט (QuickGo) – רק במצב מנהל ---
+        if (!car && Prefs.isDash(Prefs.admin(this))) {
+            LinearLayout qg = Ui.card(this, root, "📲 כפתור מהיר – לאן הכפתור מוביל");
+            Ui.note(this, qg, "הכפתור במרכז הבקרה (התפריט שיורד מלמעלה) והווידג'ט במסך הבית פותחים את הכלי שתבחר כאן.");
+            android.widget.RadioGroup qr = new android.widget.RadioGroup(this);
+            String cur = QuickGo.key(this);
+            for (int i = 0; i < QuickGo.KEYS.length; i++) {
+                android.widget.RadioButton rb = new android.widget.RadioButton(this);
+                rb.setId(300 + i); rb.setText(QuickGo.LABELS[i]); rb.setTextColor(Ui.INK); rb.setTextSize(15);
+                qr.addView(rb);
+                if (QuickGo.KEYS[i].equals(cur)) qr.check(300 + i);
+            }
+            qr.setOnCheckedChangeListener((g, id) -> { int n = id - 300; if (n >= 0 && n < QuickGo.KEYS.length) { QuickGo.setKey(this, QuickGo.KEYS[n]); Toast.makeText(this, "✅ הכפתור מוביל עכשיו ל" + QuickGo.LABELS[n].substring(QuickGo.LABELS[n].indexOf(' ') + 1), Toast.LENGTH_SHORT).show(); } });
+            qg.addView(qr);
+        }
+
         // --- 4. החשבון (30/11: כניסה עם מספר טלפון במקום קישור) ---
         boolean phoneLogin = String.valueOf(Uri.parse(Prefs.url(this)).getQueryParameter("t")).startsWith("s_");
         LinearLayout acc = Ui.card(this, root, "👤 החשבון");

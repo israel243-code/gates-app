@@ -134,6 +134,15 @@
         <service android:name=".Alarm$RingService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="alarm clock" />
         </service>
+        <!-- 📲 18/12: כפתור במרכז הבקרה + ווידג'ט למסך הבית – פותחים את הכלי שנבחר בהגדרות (QuickGo) -->
+        <service android:name=".QuickGo$QTile" android:label="העוזר" android:icon="@drawable/ic_stat" android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+        </service>
+        <receiver android:name=".QuickGo$Widget" android:label="כפתור מהיר" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_widget_info" />
+        </receiver>
         <receiver android:name=".StopReceiver" android:exported="false" />
         <receiver android:name=".ReopenReceiver" android:exported="false" />
         <receiver android:name=".SilentInstall$InstallResult" android:exported="false" />

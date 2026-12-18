@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
         if (!Migrate.importIfFresh(this, getIntent().getStringExtra("restore"))) Migrate.importFromClipboard(this);
         take(getIntent());
         show();
+        quickMtg(getIntent()); // 📲 18/12: כפתור מהיר "הקלטת פגישה" – ההקלטה מתחילה מיד
         openHash(getIntent()); // 🔔 14/12: לחיצה על התראה / קישור עם ‎#round – ישר לשולחן העגול
         NoteJob.schedule(this);
         if (doUpdate(getIntent())) return;
@@ -67,6 +68,7 @@ public class MainActivity extends Activity {
         if (once != null && web != null && Prefs.valid(Prefs.url(this)) && once.startsWith("https://")) { web.loadUrl(once); return; }
         if (doUpdate(i)) return;
         if (take(i)) show();
+        quickMtg(i);
         openHash(i);
     }
 
@@ -78,6 +80,15 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** 📲 18/12: הכפתור במרכז הבקרה / הווידג'ט כשנבחרה "הקלטת פגישה" – מתחילים מיד (בלי הרשאת מיקרופון – מבקשים, ואז מתחילים) */
+    private void quickMtg(Intent i) {
+        if (i == null || !i.getBooleanExtra("mtgStart", false)) return;
+        i.removeExtra("mtgStart");
+        String r = MeetingRecService.begin(this);
+        if ("perm".equals(r)) requestPermissions(new String[] { Manifest.permission.RECORD_AUDIO }, 79);
+        else Toast.makeText(this, "ok".equals(r) ? "🎙️ ההקלטה התחילה" : r, Toast.LENGTH_LONG).show();
+    }
+
     /** 🔔 14/12: התראה מהעוזר ("openHash") או קישור לדשבורד עם ‎#round (נשמר בלי ה-#) – פותחים את הדשבורד באותו מקום. */
     private String pendingHash = null;
     private void openHash(Intent i) {
@@ -85,7 +96,7 @@ public class MainActivity extends Activity {
         if (h == null) { h = pendingHash; }
         pendingHash = null;
         if (i != null) i.removeExtra("openHash");
-        if (h == null || !h.matches("[a-z]{2,12}") || web == null || !Prefs.isDash(Prefs.admin(this))) return;
+        if (h == null || !h.matches("[a-z]{2,12}|go-[a-z]{2,8}") || web == null || !Prefs.isDash(Prefs.admin(this))) return;
         web.loadUrl(Prefs.admin(this).split("#")[0] + "#" + h);
     }
 
@@ -947,6 +958,7 @@ public class MainActivity extends Activity {
             if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) micReq.grant(new String[] { android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE }); else micReq.deny();
             micReq = null;
         }
+        if (code == 79) { boolean g = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED; String r = g ? MeetingRecService.begin(this) : "⚠️ בלי הרשאת מיקרופון אי אפשר להקליט"; Toast.makeText(this, "ok".equals(r) ? "🎙️ ההקלטה התחילה" : r, Toast.LENGTH_LONG).show(); }
         if (code == 78) micDone(res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED);
         if (code == 7 && geoCb != null) {
             geoCb.invoke(geoOrigin, res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED, false);
