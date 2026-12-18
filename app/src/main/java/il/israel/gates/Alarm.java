@@ -305,14 +305,17 @@ final class Alarm {
         int m = chkMin(c); if (m <= 0) return;
         long at = System.currentTimeMillis() + (test ? 15_000L : m * 60_000L);
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        try { am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, null), chkPi(c, test)); }
+        try { am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, showPi(c)), chkPi(c, test)); }
         catch (Exception e) { try { am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, chkPi(c, test)); } catch (Exception ignored) {} }
         LocalEngine.log("⏰ שעון מעורר – \"האם התעוררת?\" בעוד " + (test ? "15 שנ׳" : m + " דק׳"));
     }
 
+    /** ⏰ 18/12 (הבעלים: "שלחיצה על שעון מעורר תפתח את שלי ולא את של הפלאפון"): לחיצה על השעון בשורת המצב / במסך הנעילה – המסך שלנו */
+    static PendingIntent showPi(Context c) { return PendingIntent.getActivity(c, 7703, new Intent(c, SetActivity.class), PendingIntent.FLAG_IMMUTABLE); }
+
     static void testSoon(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
-        try { am.setAlarmClock(new AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 5000, null), firePi(c, true)); }
+        try { am.setAlarmClock(new AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 5000, showPi(c)), firePi(c, true)); }
         catch (Exception e) { c.startForegroundService(new Intent(c, RingService.class).putExtra("test", true)); }
     }
 

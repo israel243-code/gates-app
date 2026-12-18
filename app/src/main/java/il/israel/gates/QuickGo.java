@@ -36,6 +36,7 @@ final class QuickGo {
     }
 
     static Intent intent(Context c) {
+        if (admin(c) && "alarm".equals(key(c))) return new Intent(c, Alarm.SetActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP); // ⏰ ישר לשעון המעורר של האפליקציה
         Intent i = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (admin(c)) {
             String k = key(c);
