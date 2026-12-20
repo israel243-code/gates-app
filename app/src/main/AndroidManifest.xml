@@ -77,6 +77,13 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- 📻 20/12: אייקון "רדיו" נפרד – גם במסך הרכב כשהוא נעול -->
+        <activity android:name=".RadioActivity" android:label="רדיו" android:icon="@drawable/ic_radio" android:roundIcon="@drawable/ic_radio" android:exported="true" android:taskAffinity="il.israel.gates.radio" android:launchMode="singleTask" android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PatternActivity" android:exported="false" />
         <activity android:name=".ClipsActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
