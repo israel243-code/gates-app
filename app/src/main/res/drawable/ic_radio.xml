@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 📻 20/12: סמל הרדיו – מקלט רדיו לבן בעיגול סגול -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#7C3AED" android:pathData="M54,4a50,50 0,1 1,0 100a50,50 0,1 1,0 -100z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M28,44h52a6,6 0,0 1,6 6v26a6,6 0,0 1,-6 6h-52a6,6 0,0 1,-6 -6v-26a6,6 0,0 1,6 -6z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M33,42l40,-14l1.6,4.4l-40,14z"/>
-    <path android:fillColor="#7C3AED" android:pathData="M42,52a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z"/>
-    <path android:fillColor="#FFFFFF" android:pathData="M42,58a5,5 0,1 1,0 10a5,5 0,1 1,0 -10z"/>
-    <path android:fillColor="#7C3AED" android:pathData="M60,54h18v4h-18zM60,62h18v4h-18zM60,70h12v4h-12z"/>
+    android:viewportWidth="120" android:viewportHeight="120">
+    <!-- 📻 20/12: סמל הרדיו – באותו סגנון של סמל האפליקציה -->
+    <path android:pathData="M34,4h52a30,30 0,0 1,30 30v52a30,30 0,0 1,-30 30h-52a30,30 0,0 1,-30 -30v-52a30,30 0,0 1,30 -30z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="4" android:startY="4" android:endX="116" android:endY="116">
+                <item android:offset="0" android:color="#FF2563EB" />
+                <item android:offset="1" android:color="#FF7C3AED" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M32,46h56a6,6 0,0 1,6 6v30a6,6 0,0 1,-6 6h-56a6,6 0,0 1,-6 -6v-30a6,6 0,0 1,6 -6z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M36,44l42,-15l1.7,4.6l-42,15z" />
+    <path android:fillColor="#FF4F46E5" android:pathData="M46,55a12,12 0,1 1,0 24a12,12 0,1 1,0 -24z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M46,62a5,5 0,1 1,0 10a5,5 0,1 1,0 -10z" />
+    <path android:fillColor="#FF6D28D9" android:pathData="M64,57h20v4h-20zM64,65h20v4h-20zM64,73h13v4h-13z" />
 </vector>
