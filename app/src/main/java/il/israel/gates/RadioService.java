@@ -118,23 +118,57 @@ public class RadioService extends MediaLibraryService {
     }
     static String stateJson() { return "{\"id\":\"" + curId + "\",\"st\":\"" + state + "\"}"; }
 
+    // 20/12 (הבעלים: "האפליקציה לא מפסיקה לשדר כשאני מתחיל להקליט הודעה"): הקלטה בוואטסאפ לא תמיד מבקשת את השמע,
+    // אז מקשיבים להקלטות במכשיר: אפליקציה אחרת מקליטה = עוצרים; סיימה = ממשיכים (רק אם אנחנו עצרנו).
+    // + חזרת אינטרנט (הסים ברכב) = מתחברים מחדש מיד, בלי לחכות לניסיון הבא.
+    private boolean micPaused = false;
+    private android.media.AudioManager.AudioRecordingCallback recCb;
+    private android.net.ConnectivityManager.NetworkCallback netCb;
+    private void watchMicAndNet() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            recCb = new android.media.AudioManager.AudioRecordingCallback() {
+                @Override public void onRecordingConfigChanged(List<android.media.AudioRecordingConfiguration> cfg) {
+                    boolean rec = cfg != null && !cfg.isEmpty();
+                    if (rec && exo.isPlaying()) { micPaused = true; exo.pause(); }
+                    else if (!rec && micPaused) { micPaused = false; if (exo.getMediaItemCount() > 0) { exo.seekToDefaultPosition(); exo.prepare(); exo.play(); } }
+                }
+            };
+            am.registerAudioRecordingCallback(recCb, main);
+        } catch (Throwable t) { /* מכשיר ישן */ }
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            netCb = new android.net.ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(@NonNull android.net.Network n) {
+                    main.post(() -> { if (exo.getPlayWhenReady() && exo.getPlayerError() != null && exo.getMediaItemCount() > 0) { fails = 0; exo.prepare(); } });
+                }
+            };
+            cm.registerDefaultNetworkCallback(netCb);
+        } catch (Throwable t) { /* בלי */ }
+    }
+    private void unwatch() {
+        try { if (recCb != null) ((android.media.AudioManager) getSystemService(AUDIO_SERVICE)).unregisterAudioRecordingCallback(recCb); } catch (Throwable t) { }
+        try { if (netCb != null) ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Throwable t) { }
+    }
+
     // ---------- הנגן ----------
     @Override
     public void onCreate() {
         super.onCreate();
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(8000).setReadTimeoutMs(12000).setUserAgent("Mozilla/5.0 (Linux; Android) GatesRadio");
+                .setConnectTimeoutMs(8000).setReadTimeoutMs(20000).setUserAgent("Mozilla/5.0 (Linux; Android) GatesRadio");
         exo = new ExoPlayer.Builder(this)
                 .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
-                // מתחילים לנגן אחרי שנייה וחצי של שידור (קרוב לחי), ושומרים עד 30 שנ׳ מראש לקטעים בלי קליטה
-                .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 30000, 1500, 3000).build())
+                // 20/12 (הבעלים: "ברכב מלא ניתוקים"): שומרים עד דקה מראש (היה 30 שנ׳) – נפילה קצרה של הסים לא נשמעת;
+                // מתחילים אחרי 2.5 שנ׳, ואחרי תקיעה – רק כשיש 6 שנ׳ (פחות "מתחבר" חוזר)
+                .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(30000, 60000, 2500, 6000).setPrioritizeTimeOverSizeThresholds(true).build())
                 .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
                 .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build();
         exo.addListener(new Player.Listener() {
             @Override public void onPlayerError(@NonNull PlaybackException e) {
                 state = "err";
-                // נפילת אינטרנט / שרת: מתחברים מחדש לבד (2, 4, 8… עד 15 שנ׳), כל עוד לא לחצו עצירה
-                long wait = Math.min(15000, 2000L << Math.min(fails++, 3));
+                // נפילת אינטרנט / שרת: מתחברים מחדש לבד, כל עוד לא לחצו עצירה
+                long wait = Math.min(10000, 1000L << Math.min(fails++, 4)); // 1, 2, 4, 8, 10 שנ׳
                 main.postDelayed(() -> { if (exo.getPlayWhenReady() && exo.getMediaItemCount() > 0) { exo.prepare(); } }, wait);
             }
             @Override public void onEvents(@NonNull Player p, @NonNull Player.Events ev) {
@@ -146,9 +180,10 @@ public class RadioService extends MediaLibraryService {
                 if (m != null) prefs(RadioService.this).edit().putString("last", m.mediaId).apply();
             }
         });
+        watchMicAndNet();
         // השהיה = ניתוק מהשידור (כמו רדיו), וחזרה = השידור החי של עכשיו
         Player live = new ForwardingPlayer(exo) {
-            @Override public void pause() { super.pause(); super.stop(); }
+            @Override public void pause() { micPaused = false; super.pause(); super.stop(); } // עצירה ידנית – לא לחזור לבד אחרי הקלטה
             @Override public void play() { if (getPlaybackState() == Player.STATE_IDLE) prepare(); super.play(); }
         };
         session = new MediaLibrarySession.Builder(this, live, new Cb()).setSessionActivity(android.app.PendingIntent.getActivity(this, 7,
@@ -165,7 +200,7 @@ public class RadioService extends MediaLibraryService {
 
     @Override
     public void onDestroy() {
-        state = "stop";
+        state = "stop"; unwatch();
         if (session != null) { session.getPlayer().release(); session.release(); session = null; }
         super.onDestroy();
     }
