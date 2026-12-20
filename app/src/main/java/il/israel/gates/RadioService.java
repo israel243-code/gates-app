@@ -152,7 +152,7 @@ public class RadioService extends MediaLibraryService {
             @Override public void play() { if (getPlaybackState() == Player.STATE_IDLE) prepare(); super.play(); }
         };
         session = new MediaLibrarySession.Builder(this, live, new Cb()).setSessionActivity(android.app.PendingIntent.getActivity(this, 7,
-                new android.content.Intent(this, RadioActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                new android.content.Intent(this, RadioActivity.class).putExtra("player", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK), // 20/12: לחיצה על ההתראה = ישר לנגן
                 android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT)).build();
         DefaultMediaNotificationProvider np = new DefaultMediaNotificationProvider.Builder(this).build();
         np.setSmallIcon(R.drawable.ic_stat);
