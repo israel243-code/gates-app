@@ -19,7 +19,8 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" /> <!-- 🎙️ 15/12: הקלטת פגישה ברקע -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" /> <!-- 📻 20/12: רדיו ברקע --> <!-- 🎙️ 15/12: הקלטת פגישה ברקע -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
@@ -150,11 +151,14 @@
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
         <!-- אנדרואיד אוטו כאפליקציית מדיה (18/11): רק כך היא מוצגת כשהיא לא מחנות Play (נוסה בלי – לא מופיעה) -->
-        <service android:name=".GatesMediaService" android:exported="true">
+        <!-- 📻 20/12 (הבעלים): באנדרואיד אוטו רדיו במקום השערים – GatesMediaService כבר לא רשום (הקוד נשאר) -->
+        <service android:name=".RadioService" android:exported="true" android:foregroundServiceType="mediaPlayback">
             <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <provider android:name=".RadioService$RadioArt" android:authorities="il.israel.gates.radioart" android:exported="true" /> <!-- 📻 רק הלוגואים של התחנות (לרכב ולהתראה) -->
         <service android:name=".GatesCarService" android:exported="true">
             <intent-filter>
                 <action android:name="androidx.car.app.CarAppService" />

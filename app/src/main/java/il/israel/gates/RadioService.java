@@ -1,0 +1,239 @@
+package il.israel.gates;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.res.AssetFileDescriptor;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.media3.common.AudioAttributes;
+import androidx.media3.common.C;
+import androidx.media3.common.ForwardingPlayer;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.session.DefaultMediaNotificationProvider;
+import androidx.media3.session.LibraryResult;
+import androidx.media3.session.MediaLibraryService;
+import androidx.media3.session.MediaSession;
+
+import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Scanner;
+
+/**
+ * 📻 20/12 (הבעלים: "רדיו בלי פרסומות, כל התחנות הישראליות, גם באנדרואיד אוטו, במקום השערים"):
+ * נגן רדיו של גוגל (Media3, באישור הבעלים). השידור ישיר מהתחנות (assets/radio/stations.json), הלוגואים ב-assets/radio/<id>.png.
+ * ברכב: לשוניות "מועדפים" / "כל התחנות" עם הלוגואים, הבא / הקודם = התחנה הבאה. השהיה = ניתוק, וחזרה = מתחברים מחדש לשידור החי
+ * (בלי להמשיך מאיפה שעצרנו). נפילת אינטרנט = התחברות מחדש לבד.
+ */
+public class RadioService extends MediaLibraryService {
+    static volatile String curId = "", state = "stop"; // לגשר בדף: radioState()
+    private MediaLibrarySession session;
+    private ExoPlayer exo;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private int fails = 0;
+
+    // ---------- התחנות ----------
+    static final class St { String id, name, sub, url; }
+    private static List<St> cache;
+    static synchronized List<St> stations(Context c) {
+        if (cache != null) return cache;
+        List<St> l = new ArrayList<>();
+        try (InputStream in = c.getAssets().open("radio/stations.json"); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+            JSONArray a = new JSONArray(sc.hasNext() ? sc.next() : "[]");
+            for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); St s = new St(); s.id = o.getString("id"); s.name = o.getString("name"); s.sub = o.optString("sub"); s.url = o.getString("url"); l.add(s); }
+        } catch (Exception e) { /* אין רשימה */ }
+        return cache = l;
+    }
+    static St find(Context c, String id) { for (St s : stations(c)) if (s.id.equals(id)) return s; return null; }
+    static SharedPreferences prefs(Context c) { return c.getSharedPreferences("radio", Context.MODE_PRIVATE); }
+    static List<String> favs(Context c) { String f = prefs(c).getString("fav", ""); return f.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(f.split(","))); }
+
+    /** סדר התחנות: מועדפים קודם, אחר כך כל השאר */
+    static List<St> ordered(Context c) {
+        List<St> out = new ArrayList<>(); List<String> f = favs(c);
+        for (String id : f) { St s = find(c, id); if (s != null) out.add(s); }
+        for (St s : stations(c)) if (!f.contains(s.id)) out.add(s);
+        return out;
+    }
+
+    static MediaItem item(St s) {
+        return new MediaItem.Builder().setMediaId(s.id).setUri(s.url)
+                .setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().build())
+                .setMediaMetadata(new MediaMetadata.Builder().setTitle(s.name).setDisplayTitle(s.name).setArtist(s.sub).setSubtitle(s.sub).setStation(s.name)
+                        .setArtworkUri(Uri.parse("content://" + RadioArt.AUTH + "/" + s.id + ".png"))
+                        .setIsPlayable(true).setIsBrowsable(false).setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION).build()).build();
+    }
+    private static MediaItem folder(String id, String title) {
+        return new MediaItem.Builder().setMediaId(id).setMediaMetadata(new MediaMetadata.Builder().setTitle(title)
+                .setIsPlayable(false).setIsBrowsable(true).setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS).build()).build();
+    }
+
+
+    // ---------- שליטה מהדף באפליקציה (GatesApp.radioPlay / radioStop) ----------
+    private static ListenableFuture<androidx.media3.session.MediaController> ctl;
+    static void withCtl(Context c, java.util.function.Consumer<androidx.media3.session.MediaController> f) {
+        Context a = c.getApplicationContext();
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                if (ctl == null || (ctl.isDone() && !ctl.get().isConnected())) ctl = new androidx.media3.session.MediaController.Builder(a,
+                        new androidx.media3.session.SessionToken(a, new android.content.ComponentName(a, RadioService.class))).buildAsync();
+                final ListenableFuture<androidx.media3.session.MediaController> fu = ctl;
+                fu.addListener(() -> { try { f.accept(fu.get()); } catch (Exception e) { ctl = null; } }, androidx.core.content.ContextCompat.getMainExecutor(a));
+            } catch (Exception e) { ctl = null; }
+        });
+    }
+    static void play(Context c, String id) {
+        if (find(c, id) == null) return;
+        withCtl(c, m -> { m.setMediaItem(new MediaItem.Builder().setMediaId(id).build()); m.prepare(); m.play(); });
+    }
+    static void stop(Context c) { withCtl(c, m -> m.pause()); }
+    static void setFavs(Context c, String csv) {
+        StringBuilder b = new StringBuilder();
+        for (String id : csv == null ? new String[0] : csv.split(",")) if (find(c, id) != null && b.indexOf(id + ",") < 0) b.append(id).append(',');
+        prefs(c).edit().putString("fav", b.length() > 0 ? b.substring(0, b.length() - 1) : "").apply();
+    }
+    static String stateJson() { return "{\"id\":\"" + curId + "\",\"st\":\"" + state + "\"}"; }
+
+    // ---------- הנגן ----------
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+                .setConnectTimeoutMs(8000).setReadTimeoutMs(12000).setUserAgent("Mozilla/5.0 (Linux; Android) GatesRadio");
+        exo = new ExoPlayer.Builder(this)
+                .setMediaSourceFactory(new DefaultMediaSourceFactory(new DefaultDataSource.Factory(this, http)))
+                // מתחילים לנגן אחרי שנייה וחצי של שידור (קרוב לחי), ושומרים עד 30 שנ׳ מראש לקטעים בלי קליטה
+                .setLoadControl(new DefaultLoadControl.Builder().setBufferDurationsMs(15000, 30000, 1500, 3000).build())
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
+                .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_NETWORK).build();
+        exo.addListener(new Player.Listener() {
+            @Override public void onPlayerError(@NonNull PlaybackException e) {
+                state = "err";
+                // נפילת אינטרנט / שרת: מתחברים מחדש לבד (2, 4, 8… עד 15 שנ׳), כל עוד לא לחצו עצירה
+                long wait = Math.min(15000, 2000L << Math.min(fails++, 3));
+                main.postDelayed(() -> { if (exo.getPlayWhenReady() && exo.getMediaItemCount() > 0) { exo.prepare(); } }, wait);
+            }
+            @Override public void onEvents(@NonNull Player p, @NonNull Player.Events ev) {
+                MediaItem m = p.getCurrentMediaItem(); curId = m == null ? "" : m.mediaId;
+                int s = p.getPlaybackState();
+                if (s == Player.STATE_READY && p.isPlaying()) { state = "play"; fails = 0; }
+                else if (s == Player.STATE_BUFFERING && p.getPlayWhenReady()) state = "buf";
+                else if (p.getPlayerError() == null) state = "stop";
+                if (m != null) prefs(RadioService.this).edit().putString("last", m.mediaId).apply();
+            }
+        });
+        // השהיה = ניתוק מהשידור (כמו רדיו), וחזרה = השידור החי של עכשיו
+        Player live = new ForwardingPlayer(exo) {
+            @Override public void pause() { super.pause(); super.stop(); }
+            @Override public void play() { if (getPlaybackState() == Player.STATE_IDLE) prepare(); super.play(); }
+        };
+        session = new MediaLibrarySession.Builder(this, live, new Cb()).setSessionActivity(android.app.PendingIntent.getActivity(this, 7,
+                new android.content.Intent(this, MainActivity.class).putExtra("openHash", "go-radio").addFlags(android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                android.app.PendingIntent.FLAG_IMMUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT)).build();
+        DefaultMediaNotificationProvider np = new DefaultMediaNotificationProvider.Builder(this).build();
+        np.setSmallIcon(R.drawable.ic_stat);
+        setMediaNotificationProvider(np);
+    }
+
+    @Nullable @Override public MediaLibrarySession onGetSession(@NonNull MediaSession.ControllerInfo c) { return session; }
+
+    @Override public void onTaskRemoved(@Nullable android.content.Intent i) { if (!exo.getPlayWhenReady()) stopSelf(); }
+
+    @Override
+    public void onDestroy() {
+        state = "stop";
+        if (session != null) { session.getPlayer().release(); session.release(); session = null; }
+        super.onDestroy();
+    }
+
+    private class Cb implements MediaLibrarySession.Callback {
+        @NonNull @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetLibraryRoot(@NonNull MediaLibrarySession s, @NonNull MediaSession.ControllerInfo b, @Nullable LibraryParams p) {
+            Bundle x = new Bundle(); // ברכב: אריחים גדולים עם הלוגואים
+            x.putBoolean("android.media.browse.CONTENT_STYLE_SUPPORTED", true);
+            x.putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 2);
+            x.putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1);
+            return Futures.immediateFuture(LibraryResult.ofItem(folder("root", "רדיו"), new LibraryParams.Builder().setExtras(x).build()));
+        }
+
+        @NonNull @Override
+        public ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> onGetChildren(@NonNull MediaLibrarySession s, @NonNull MediaSession.ControllerInfo b, @NonNull String parent, int page, int size, @Nullable LibraryParams p) {
+            ImmutableList.Builder<MediaItem> l = ImmutableList.builder();
+            Context c = RadioService.this;
+            if ("root".equals(parent)) {
+                if (!favs(c).isEmpty()) l.add(folder("fav", "⭐ מועדפים"));
+                l.add(folder("all", "📻 כל התחנות"));
+            } else if ("fav".equals(parent)) { for (String id : favs(c)) { St st = find(c, id); if (st != null) l.add(item(st)); } }
+            else for (St st : ordered(c)) l.add(item(st));
+            return Futures.immediateFuture(LibraryResult.ofItemList(l.build(), p));
+        }
+
+        @NonNull @Override
+        public ListenableFuture<LibraryResult<MediaItem>> onGetItem(@NonNull MediaLibrarySession s, @NonNull MediaSession.ControllerInfo b, @NonNull String id) {
+            St st = find(RadioService.this, id);
+            return Futures.immediateFuture(st == null ? LibraryResult.ofError(LibraryResult.RESULT_ERROR_BAD_VALUE) : LibraryResult.ofItem(item(st), null));
+        }
+
+        /** לחיצה על תחנה (ברכב / בדף / בעוזר הקולי): כל התחנות בתור, כדי שהבא / הקודם יעברו תחנה */
+        @NonNull @Override
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onSetMediaItems(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo b, @NonNull List<MediaItem> items, int idx, long pos) {
+            Context c = RadioService.this;
+            String want = items.isEmpty() ? "" : items.get(Math.max(0, Math.min(idx, items.size() - 1))).mediaId;
+            if (find(c, want) == null) { // חיפוש קולי ("נגן גלגלצ") – לפי שם
+                String q = items.isEmpty() ? "" : String.valueOf(items.get(0).requestMetadata.searchQuery);
+                for (St st : stations(c)) if (!q.isEmpty() && (q.contains(st.name) || st.name.contains(q))) { want = st.id; break; }
+            }
+            if (find(c, want) == null) want = prefs(c).getString("last", stations(c).isEmpty() ? "" : stations(c).get(0).id);
+            List<MediaItem> all = new ArrayList<>(); int at = 0;
+            for (St st : ordered(c)) { if (st.id.equals(want)) at = all.size(); all.add(item(st)); }
+            fails = 0;
+            return Futures.immediateFuture(new MediaSession.MediaItemsWithStartPosition(all, at, C.TIME_UNSET));
+        }
+
+        /** "המשך לנגן" מהרכב / מהאוזניות: התחנה האחרונה */
+        @NonNull @Override
+        public ListenableFuture<MediaSession.MediaItemsWithStartPosition> onPlaybackResumption(@NonNull MediaSession s, @NonNull MediaSession.ControllerInfo b) {
+            return onSetMediaItems(s, b, new ArrayList<>(), 0, C.TIME_UNSET);
+        }
+    }
+
+    /** הלוגואים לרכב ולהתראה (content://), קבצים מ-assets/radio – רק תמונות, בלי שום מידע אחר */
+    public static class RadioArt extends ContentProvider {
+        static final String AUTH = "il.israel.gates.radioart";
+        @Override public boolean onCreate() { return true; }
+        @Nullable @Override public AssetFileDescriptor openAssetFile(@NonNull Uri uri, @NonNull String mode) {
+            String n = uri.getLastPathSegment();
+            if (n == null || !n.matches("[a-z0-9]+\\.png")) return null;
+            try { return getContext().getAssets().openFd("radio/" + n); } catch (Exception e) { return null; }
+        }
+        @Nullable @Override public String getType(@NonNull Uri uri) { return "image/png"; }
+        @Nullable @Override public Cursor query(@NonNull Uri u, @Nullable String[] p, @Nullable String s, @Nullable String[] a, @Nullable String o) { return null; }
+        @Nullable @Override public Uri insert(@NonNull Uri u, @Nullable ContentValues v) { return null; }
+        @Override public int delete(@NonNull Uri u, @Nullable String s, @Nullable String[] a) { return 0; }
+        @Override public int update(@NonNull Uri u, @Nullable ContentValues v, @Nullable String s, @Nullable String[] a) { return 0; }
+    }
+}

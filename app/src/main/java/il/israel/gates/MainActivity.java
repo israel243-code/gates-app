@@ -728,6 +728,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String mtgStart() { if (!ok()) return "no"; return MeetingRecService.begin(MainActivity.this); }
         @JavascriptInterface public void mtgPause() { if (!ok()) return; MeetingRecService.togglePause(MainActivity.this); }
         @JavascriptInterface public void mtgStop() { if (!ok()) return; MeetingRecService.finish(MainActivity.this); }
+        /** 📻 20/12: רדיו – נגן באפליקציה (ממשיך כשהמסך כבוי, באנדרואיד אוטו ובהתראה) */
+        @JavascriptInterface public String radioIds() { StringBuilder b = new StringBuilder(); for (RadioService.St s : RadioService.stations(MainActivity.this)) b.append(s.id).append(','); return b.toString(); }
+        @JavascriptInterface public void radioPlay(String id) { if (ok() && id != null && id.matches("[a-z0-9]{1,20}")) RadioService.play(MainActivity.this, id); }
+        @JavascriptInterface public void radioStop() { if (ok()) RadioService.stop(MainActivity.this); }
+        @JavascriptInterface public String radioState() { return RadioService.stateJson(); }
+        @JavascriptInterface public void radioFav(String csv) { if (ok() && csv != null && csv.length() < 2000) RadioService.setFavs(MainActivity.this, csv); }
         @JavascriptInterface public String mtgState() { return MeetingRecService.state(MainActivity.this); }
         @JavascriptInterface public void uploadLog() { if (!ok()) return; LocalEngine.log("📤 נשלח לבדיקה מהדשבורד"); final android.content.Context x = getApplicationContext(); new Thread(() -> LocalEngine.upload(x)).start(); }
         /** מצב קצר לשורת המצב בראש הדף: האם משדר, למה לא, ומה קרה אחרון */
