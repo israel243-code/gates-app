@@ -36,7 +36,7 @@ public class RadioActivity extends Activity {
     private final Map<String, View> tiles = new HashMap<>();
     private final Map<String, Bitmap> art = new HashMap<>();
     private FrameLayout stage; private View vMain, vAll, vPlay; private String cur = "main";
-    private LinearLayout mini, favBox; private GridLayout favGrid; private ImageView miniImg, plImg; private TextView miniName, miniSt, plName, plSt, plFav, noFav; private Ico miniPp, plPp;
+    private LinearLayout mini, favBox; private GridLayout favGrid; private ImageView miniImg, plImg; private TextView miniName, miniSt, plName, plSt, plSrc, plFav, noFav; private Ico miniPp, plPp;
     private String plId = "", shown = "", shownSt = "";
     private final Runnable tick = new Runnable() { @Override public void run() { refresh(); h.postDelayed(this, 1000); } };
 
@@ -126,6 +126,7 @@ public class RadioActivity extends Activity {
         c.addView(plImg, new LinearLayout.LayoutParams(sz, sz));
         plName = text("", 30, Color.WHITE, true); plName.setGravity(Gravity.CENTER); plName.setPadding(0, dp(16), 0, dp(4)); c.addView(plName);
         plSt = text("", 18, 0xFF94A3B8, false); plSt.setGravity(Gravity.CENTER); c.addView(plSt);
+        plSrc = text("", 14, 0xFF64748B, false); plSrc.setGravity(Gravity.CENTER); c.addView(plSrc); // מאיפה השידור (בתחנות כאן)
         Ico prev = btn(Ico.PREV, 0xFF1F2A40, 72), next = btn(Ico.NEXT, 0xFF1F2A40, 72);
         plPp = btn(Ico.PLAY, 0xFF2563EB, 96);
         prev.setOnClickListener(v1 -> step(-1)); next.setOnClickListener(v1 -> step(1)); plPp.setOnClickListener(v1 -> toggle());
@@ -167,6 +168,8 @@ public class RadioActivity extends Activity {
     void drawPlayer() {
         RadioService.St s = RadioService.find(this, plId); if (s == null) return;
         plImg.setImageBitmap(logo(s.id)); plName.setText(s.name);
+        String src = RadioService.srcLabel(s); plSrc.setText(src); plSrc.setVisibility(src.isEmpty() ? View.GONE : View.VISIBLE);
+        plSrc.setTextColor(RadioService.viaDirect(s) ? 0xFF34D399 : 0xFFFBBF24);
         boolean f = RadioService.favs(this).contains(s.id);
         plFav.setText(f ? "⭐ במועדפים (לחץ להסרה)" : "☆ הוסף למועדפים");
     }
@@ -248,7 +251,7 @@ public class RadioActivity extends Activity {
             if (on && !id.equals(plId) && RadioService.find(this, id) != null) { plId = id; drawPlayer(); }
             boolean me = on && id.equals(plId);
             plSt.setText(me ? stTxt(st) : "עצור – לחץ לניגון"); plSt.setTextColor(me && "play".equals(st) ? 0xFFF87171 : 0xFF94A3B8);
-            plPp.set(me ? Ico.STOP : Ico.PLAY);
+            plPp.set(me ? Ico.STOP : Ico.PLAY); drawPlayer(); // גם אם השידור עבר ל-Triton
         }
         for (Map.Entry<String, View> e : tiles.entrySet()) {
             String k = e.getKey().substring(2);

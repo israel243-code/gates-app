@@ -48,5 +48,6 @@ dependencies {
     // 📻 20/12 (באישור הבעלים): נגן הרדיו של גוגל – שידור ברקע, התראה ואנדרואיד אוטו
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
     implementation 'androidx.media3:media3-session:1.4.1'
+    implementation 'androidx.media3:media3-exoplayer-hls:1.4.1' // 20/12: שידור ישיר של כאן (HLS), באישור הבעלים
     implementation 'dev.mobile:dadb:1.2.10' // 🔧 25/11 (באישור הבעלים): חיבור לניפוי הבאגים של הרכב – מצב מפתחים (DevMode.java)
 }
