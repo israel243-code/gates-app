@@ -1,82 +1,97 @@
 package il.israel.bydmod;
 
+import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
-import android.os.Build;
-import android.os.Environment;
-import android.os.StatFs;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.util.function.Consumer;
 
 /**
- * סקריפט 6 (20/12): למה עדכון השערים (עם הרדיו) לא מותקן במסך הרכב. קריאה בלבד – לא מתקין ולא משנה דבר.
- * בודק: הגרסה המותקנת והחתימה שלה, מקום פנוי, הורדה של שני קובצי העדכון (חתימה ישנה / חדשה) וקריאה שלהם
- * כמו שאנדרואיד קורא לפני התקנה – כולל סיבת השגיאה המדויקת (PackageParser).
+ * סקריפט 7 (20/12): התקנת עדכון השערים במסך הרכב. סקריפט 6 מצא: הרכב תקוע בגרסה 118 מאז 13/12, הקובץ החדש תקין,
+ * וההורדה הישירה עובדת – כלומר ההורדה של אנדרואיד (DownloadManager) נכשלת ברכב (הרשת הרגילה בלי אינטרנט, האפליקציה עוברת לסים).
+ * כאן: הורדה ישירה של הקובץ בחתימה של הגרסה המותקנת, בדיקת חתימה וגרסה, ופתיחת מסך ההתקנה של אנדרואיד (צריך ללחוץ "התקן").
  */
 public class Main {
     static final String PKG = "il.israel.gates";
-    static final String[][] APKS = {
-        { "חתימה ישנה", "https://github.com/israel243-code/gates-app/releases/download/latest/gates.apk" },
-        { "חתימה חדשה", "https://github.com/israel243-code/gates-app/releases/download/latest2/gates2.apk" },
+    static final String[] URLS = {
+        "https://github.com/israel243-code/gates-app/releases/download/latest2/gates2.apk",
+        "https://github.com/israel243-code/gates-app/releases/download/latest/gates.apk",
     };
+    static final String ACT = "il.israel.bydmod.GATES_INSTALL";
 
     public static String run(Context c, Consumer<String> progress) {
-        StringBuilder out = new StringBuilder("סקריפט 6: למה עדכון השערים לא מותקן (קריאה בלבד)\n");
-        out.append("אנדרואיד ").append(Build.VERSION.SDK_INT).append(" · ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append(" · ABI ").append(String.join(",", Build.SUPPORTED_ABIS)).append('\n');
+        StringBuilder out = new StringBuilder("סקריפט 7: התקנת עדכון השערים ברכב\n");
         PackageManager pm = c.getPackageManager();
-        String instFp = null;
+        String inst; long instVer;
         try {
             @SuppressWarnings("deprecation") PackageInfo pi = pm.getPackageInfo(PKG, PackageManager.GET_SIGNATURES);
-            instFp = fp(pi.signatures[0].toByteArray());
-            out.append("מותקן: גרסה ").append(pi.versionCode).append(" · חתימה ").append(instFp, 0, 16).append(" · מתקין: ").append(pm.getInstallerPackageName(PKG)).append('\n');
-        } catch (Throwable e) { out.append("מותקן: ").append(e.getClass().getSimpleName()).append('\n'); }
-        for (File d : new File[] { c.getCacheDir(), Environment.getDataDirectory(), Environment.getExternalStorageDirectory() }) {
-            try { StatFs s = new StatFs(d.getPath()); out.append("מקום פנוי ").append(d.getPath()).append(": ").append(s.getAvailableBytes() / 1048576).append(" MB מתוך ").append(s.getTotalBytes() / 1048576).append('\n'); }
-            catch (Throwable e) { out.append("מקום ").append(d.getPath()).append(": ").append(e.getClass().getSimpleName()).append('\n'); }
-        }
-        int k = 0;
-        for (String[] a : APKS) {
-            k++;
-            if (progress != null) progress.accept("מוריד ובודק קובץ " + k + " מתוך " + APKS.length);
-            out.append("\n=== ").append(a[0]).append(" ===\n");
-            File f = new File(c.getCacheDir(), "chk" + k + ".apk");
+            inst = fp(pi.signatures[0].toByteArray()); instVer = pi.versionCode;
+            out.append("מותקן: גרסה ").append(instVer).append('\n');
+        } catch (Throwable e) { return out.append("שערים לא מותקנת: ").append(e).toString(); }
+
+        File f = new File(c.getCacheDir(), "gates-upd.apk"); long ver = 0; boolean ok = false;
+        for (String u : URLS) {
+            if (progress != null) progress.accept("מוריד את העדכון…");
             try {
-                HttpURLConnection h = (HttpURLConnection) new URL(a[1]).openConnection(); h.setConnectTimeout(20000); h.setReadTimeout(60000); h.setInstanceFollowRedirects(true);
+                HttpURLConnection h = (HttpURLConnection) new URL(u).openConnection(); h.setConnectTimeout(20000); h.setReadTimeout(60000); h.setInstanceFollowRedirects(true);
                 long want = h.getContentLengthLong(), got = 0;
                 try (InputStream in = h.getInputStream(); FileOutputStream o = new FileOutputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); got += n; } }
-                out.append("הורדה: ").append(got / 1024).append("KB מתוך ").append(want / 1024).append("KB").append(got == want ? " ✓" : " ✗ חלקי").append('\n');
+                if (want > 0 && got != want) { out.append("הורדה חלקית\n"); continue; }
                 @SuppressWarnings("deprecation") PackageInfo p = pm.getPackageArchiveInfo(f.getPath(), PackageManager.GET_SIGNATURES);
-                if (p == null) out.append("קריאה: ✗ אנדרואיד לא הצליח לקרוא את הקובץ\n");
-                else {
-                    String g = p.signatures != null && p.signatures.length > 0 ? fp(p.signatures[0].toByteArray()) : null;
-                    out.append("קריאה: ✓ גרסה ").append(p.versionCode).append(" · minSdk ").append(p.applicationInfo != null ? p.applicationInfo.minSdkVersion : -1)
-                       .append(" · חתימה ").append(g == null ? "לא נקראה" : g.substring(0, 16)).append(g != null && g.equals(instFp) ? " (= המותקנת)" : " (≠ המותקנת)").append('\n');
-                }
-                out.append("ניתוח מלא: ").append(parse(f)).append('\n');
-            } catch (Throwable e) { out.append("שגיאה: ").append(e).append('\n'); }
-            f.delete();
+                if (p == null || p.signatures == null || p.signatures.length == 0) { out.append("הקובץ לא נקרא\n"); continue; }
+                if (!inst.equals(fp(p.signatures[0].toByteArray()))) continue; // חתימה אחרת – הקובץ השני
+                ver = p.versionCode; ok = true; break;
+            } catch (Throwable e) { out.append("הורדה: ").append(e.getClass().getSimpleName()).append('\n'); }
         }
-        return out.append("\n=== סוף ===\n").toString();
-    }
+        if (!ok) return out.append("✗ לא נמצא קובץ עדכון בחתימה של הגרסה המותקנת\n").toString();
+        out.append("הורד: גרסה ").append(ver).append(" (").append(f.length() / 1024).append("KB), החתימה מתאימה ✓\n");
+        if (ver <= instVer) return out.append("כבר מעודכן – אין מה להתקין\n").toString();
 
-    /** כמו מתקין החבילות: PackageParser.parsePackage – מחזיר את סיבת הכישלון המדויקת */
-    static String parse(File f) {
+        final String[] res = { null };
+        final Object lock = new Object();
+        BroadcastReceiver r = new BroadcastReceiver() {
+            @Override public void onReceive(Context x, Intent i) {
+                int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent conf = i.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (conf != null) { conf.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); x.startActivity(conf); }
+                    if (progress != null) progress.accept("לחץ \"התקן\" / \"עדכן\" במסך שנפתח");
+                    return;
+                }
+                synchronized (lock) { res[0] = (st == PackageInstaller.STATUS_SUCCESS ? "✅ העדכון הותקן" : "✗ ההתקנה נכשלה (" + st + "): " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)); lock.notifyAll(); }
+            }
+        };
         try {
-            Class<?> pp = Class.forName("android.content.pm.PackageParser");
-            Object p = pp.getConstructor().newInstance();
-            Object pkg = pp.getMethod("parsePackage", File.class, int.class).invoke(p, f, 0);
-            try { pp.getMethod("collectCertificates", pkg.getClass(), boolean.class).invoke(null, pkg, false); return "✓ תקין (כולל חתימה)"; }
-            catch (java.lang.reflect.InvocationTargetException e) { return "✗ חתימה: " + e.getCause(); }
-            catch (Throwable e) { return "✓ תקין (חתימה לא נבדקה: " + e.getClass().getSimpleName() + ")"; }
-        } catch (java.lang.reflect.InvocationTargetException e) { return "✗ " + e.getCause(); }
-        catch (Throwable e) { return "לא זמין (" + e.getClass().getSimpleName() + ")"; }
+            c.getApplicationContext().registerReceiver(r, new IntentFilter(ACT));
+            PackageInstaller pi = pm.getPackageInstaller();
+            PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            sp.setAppPackageName(PKG);
+            int sid = pi.createSession(sp);
+            try (PackageInstaller.Session s = pi.openSession(sid)) {
+                try (InputStream in = new FileInputStream(f); OutputStream o = s.openWrite("gates.apk", 0, f.length())) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n); s.fsync(o); }
+                PendingIntent pend = PendingIntent.getBroadcast(c, sid, new Intent(ACT).setPackage(c.getPackageName()), PendingIntent.FLAG_UPDATE_CURRENT | 0x02000000 /* FLAG_MUTABLE */);
+                s.commit(pend.getIntentSender());
+            }
+            if (progress != null) progress.accept("פותח את מסך ההתקנה…");
+            synchronized (lock) { long end = System.currentTimeMillis() + 180000; while (res[0] == null && System.currentTimeMillis() < end) lock.wait(2000); }
+            out.append(res[0] != null ? res[0] : "⏳ לא התקבלה תשובה תוך 3 דק׳ (אולי המסך עוד פתוח)").append('\n');
+        } catch (Throwable e) { out.append("✗ ").append(e).append('\n'); }
+        try { c.getApplicationContext().unregisterReceiver(r); } catch (Throwable e) { /* כבר */ }
+        f.delete();
+        return out.append("=== סוף ===\n").toString();
     }
 
     static String fp(byte[] b) throws Exception {

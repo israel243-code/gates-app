@@ -21,13 +21,12 @@ final class SilentInstall {
 
     /** true = ההתקנה הועברה למערכת (התוצאה מגיעה ל-InstallResult). false = להשתמש בדרך הישנה */
     static boolean start(Context app, Uri apk) {
-        if (Build.VERSION.SDK_INT < 31) return false;
         try (InputStream in = app.getContentResolver().openInputStream(apk)) {
             if (in == null) return false;
             PackageInstaller pi = app.getPackageManager().getPackageInstaller();
             PackageInstaller.SessionParams sp = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             sp.setAppPackageName(app.getPackageName());
-            sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+            if (Build.VERSION.SDK_INT >= 31) sp.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED); // 20/12: גם באנדרואיד ישן (ברכב) – עם מסך אישור
             int sid = pi.createSession(sp);
             try (PackageInstaller.Session s = pi.openSession(sid)) {
                 try (OutputStream out = s.openWrite("gates.apk", 0, -1)) {
@@ -65,7 +64,7 @@ final class SilentInstall {
                 } else {
                     LocalEngine.log("⚠️ התקנה דרך המערכת נכשלה (" + st + ") – הדרך הרגילה");
                     String u = i.getStringExtra("u");
-                    if (u != null) open(c, Uri.parse(u));
+                    if (u != null && u.startsWith("content:")) open(c, Uri.parse(u));
                 }
             } catch (Throwable e) { LocalEngine.log("⚠️ " + e.getClass().getSimpleName()); }
         }

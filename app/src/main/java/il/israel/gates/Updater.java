@@ -58,28 +58,32 @@ final class Updater {
                     .setNegativeButton("ביטול", null).show();
             return;
         }
-        try {
-            final DownloadManager dm = a.getSystemService(DownloadManager.class);
-            final long id = dm.enqueue(new DownloadManager.Request(Uri.parse(apk()))
-                    .setTitle("עדכון לאפליקציית השערים").setMimeType("application/vnd.android.package-archive")
-                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                    .setDestinationInExternalFilesDir(a, Environment.DIRECTORY_DOWNLOADS, "gates-" + System.currentTimeMillis() + ".apk"));
-            Toast.makeText(a, "⬇️ מוריד את העדכון…", Toast.LENGTH_LONG).show();
-            final Context app = a.getApplicationContext();
-            BroadcastReceiver done = new BroadcastReceiver() {
-                @Override public void onReceive(Context c, Intent i) {
-                    if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
-                    try { app.unregisterReceiver(this); } catch (Exception e) { /* כבר בוטל */ }
-                    Uri u = dm.getUriForDownloadedFile(id);
-                    if (u == null) { Toast.makeText(app, "ההורדה נכשלה. נסה שוב.", Toast.LENGTH_LONG).show(); return; }
-                    if (!SilentInstall.start(app, u)) SilentInstall.open(app, u); // 19/11: קודם מתקין רשום (עדכון בלי אישור), ואם לא – הדרך הישנה
-                }
-            };
-            IntentFilter f = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
-            if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(done, f, Context.RECEIVER_EXPORTED); else app.registerReceiver(done, f);
-        } catch (Exception e) {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(apk()))); // גיבוי: דרך הדפדפן
-        }
+        // 20/12: הורדה ישירה בתוך האפליקציה (לא DownloadManager): ברכב הרשת הרגילה בלי אינטרנט והאפליקציה עוברת לסים,
+        // אבל שירות ההורדות של אנדרואיד לא – ההורדה נכשלה והרכב נתקע בגרסה 118 מ-13/12. עכשיו: הורדה, בדיקת חתימה וגרסה, התקנה.
+        Toast.makeText(a, "⬇️ מוריד את העדכון…", Toast.LENGTH_LONG).show();
+        final Context app = a.getApplicationContext();
+        final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+        new Thread(() -> {
+            String err = null;
+            try {
+                java.io.File f = new java.io.File(app.getCacheDir(), "upd.apk");
+                HttpURLConnection h = (HttpURLConnection) new URL(apk()).openConnection();
+                h.setConnectTimeout(20000); h.setReadTimeout(60000); h.setInstanceFollowRedirects(true); h.setRequestProperty("User-Agent", "GatesApp");
+                long want = h.getContentLengthLong(), got = 0;
+                try (InputStream in = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); got += n; } }
+                if (want > 0 && got != want) throw new Exception("ההורדה נקטעה (" + got / 1024 + " מתוך " + want / 1024 + "KB)");
+                android.content.pm.PackageManager pm = app.getPackageManager();
+                @SuppressWarnings("deprecation") android.content.pm.PackageInfo p = pm.getPackageArchiveInfo(f.getPath(), android.content.pm.PackageManager.GET_SIGNATURES);
+                @SuppressWarnings("deprecation") android.content.pm.PackageInfo me = pm.getPackageInfo(app.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
+                if (p == null || p.signatures == null || p.signatures.length == 0) throw new Exception("הקובץ שהורד לא תקין");
+                if (!p.signatures[0].equals(me.signatures[0])) throw new Exception("החתימה של העדכון לא מתאימה להתקנה הזו");
+                if (p.getLongVersionCode() <= current(app)) throw new Exception("כבר מעודכן");
+                LocalEngine.log("⬇️ עדכון " + p.getLongVersionCode() + " הורד (" + got / 1024 + "KB) – מתקין");
+                final android.net.Uri u = android.net.Uri.fromFile(f);
+                ui.post(() -> { if (!SilentInstall.start(app, u)) Toast.makeText(app, "ההתקנה לא התחילה. נסה שוב.", Toast.LENGTH_LONG).show(); });
+            } catch (Exception e) { err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+            if (err != null) { final String m = err; LocalEngine.log("⚠️ עדכון: " + m); ui.post(() -> Toast.makeText(app, "⚠️ " + m, Toast.LENGTH_LONG).show()); }
+        }).start();
     }
 
     /** 🔔 לפעמון בדשבורד (מצב מנהל, 18/11): בדיקה שקטה ברקע; known = מספר הבנייה האחרונה שנמצאה (0 = לא ידוע) */
