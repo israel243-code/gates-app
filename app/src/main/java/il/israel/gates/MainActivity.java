@@ -91,13 +91,20 @@ public class MainActivity extends Activity {
 
     /** 🔔 14/12: התראה מהעוזר ("openHash") או קישור לדשבורד עם ‎#round (נשמר בלי ה-#) – פותחים את הדשבורד באותו מקום. */
     private String pendingHash = null;
+    private boolean clearHistNext = false; private long backAt = 0;
     private void openHash(Intent i) {
         String h = i == null ? null : i.getStringExtra("openHash");
         if (h == null) { h = pendingHash; }
         pendingHash = null;
         if (i != null) i.removeExtra("openHash");
-        if (h == null || !h.matches("[a-z]{2,12}|go-[a-z]{2,8}") || web == null || !Prefs.isDash(Prefs.admin(this))) return;
-        web.loadUrl(Prefs.admin(this).split("#")[0] + "#" + h);
+        if (h == null || !h.matches("[a-z]{2,12}(/[0-9]{1,9})?|go-[a-z]{2,8}") || web == null || !Prefs.isDash(Prefs.admin(this))) return;
+        // 🧭 21/12: הדשבורד כבר פתוח → עוברים למסך בתוך הדף (בלי טעינה מחדש, כך שחזור מוביל לבית ולא לעותק הקודם של הדף)
+        final String base = Prefs.admin(this).split("#")[0], hh = h, cur = web.getUrl();
+        if (cur != null && samePage(cur, base)) {
+            web.evaluateJavascript("(window.navGo&&navGo('" + hh + "',1))?1:(/^go-/.test('" + hh + "')&&window.goDeep?(goDeep('" + hh.replace("go-", "") + "'),1):0)", r -> { if (!"1".equals(r)) { clearHistNext = true; web.loadUrl(base + "#" + hh); } });
+            return;
+        }
+        clearHistNext = true; web.loadUrl(base + "#" + h);
     }
 
     /** קישור שנפתח מבחוץ: קישור אורח (מלא או קצר) → נשמר; כל קישור אחר של השרת → לדפדפן. */
@@ -422,7 +429,7 @@ public class MainActivity extends Activity {
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return fastPage(r); } // ⚡ 25/11
             @Override
-            public void onPageFinished(WebView v, String url) { if (!savedShown) savePage(url); if (slideDir != 0) slideEnd(); checkStuck(url); }
+            public void onPageFinished(WebView v, String url) { if (clearHistNext) { clearHistNext = false; v.clearHistory(); } if (!savedShown) savePage(url); if (slideDir != 0) slideEnd(); checkStuck(url); }
             @Override
             public void onPageCommitVisible(WebView v, String url) { if (slideDir != 0) v.postDelayed(MainActivity.this::slideEnd, 60); } // 🎞️ הדף החדש מוכן לתצוגה
             @Override
@@ -908,6 +915,18 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        // 🧭 21/12: בדשבורד – הדף מחליט (bkCan): יש חלון / מסך לחזור ממנו = חזור; בבית בלי חלון = "לחץ שוב ליציאה" (לא חוזרים לעותק ישן של הדף)
+        if (web != null && web.getUrl() != null && Prefs.isDash(Prefs.admin(this)) && samePage(web.getUrl(), Prefs.admin(this))) {
+            web.evaluateJavascript("window.bkCan?bkCan():-1", r -> {
+                if ("1".equals(r)) { web.goBack(); return; }
+                if ("0".equals(r)) { long n = System.currentTimeMillis(); if (n - backAt < 2500) { backAt = 0; MainActivity.super.onBackPressed(); } else { backAt = n; Toast.makeText(this, "לחץ שוב ליציאה", Toast.LENGTH_SHORT).show(); } return; }
+                backOld();
+            });
+            return;
+        }
+        backOld();
+    }
+    private void backOld() {
         if (web != null && web.canGoBack()) {
             try { android.webkit.WebBackForwardList h = web.copyBackForwardList(); int i = h.getCurrentIndex(); if (i > 0 && !samePage(h.getItemAtIndex(i).getUrl(), h.getItemAtIndex(i - 1).getUrl())) slideStart(-1); } catch (Exception e) { }
             web.goBack();
