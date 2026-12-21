@@ -55,6 +55,7 @@ public class RadioService extends MediaLibraryService {
     private ExoPlayer exo;
     private final Handler main = new Handler(Looper.getMainLooper());
     private int fails = 0, directFails = 0;
+    private String loggedId = "";
 
     // ---------- התחנות ----------
     // 20/12 (הבעלים: "פרסומות כמו בטיון אין"): תחנות כאן עוברות ב-Triton (StreamTheWorld) שמכניסה פרסומות משלה.
@@ -71,7 +72,7 @@ public class RadioService extends MediaLibraryService {
             for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); St s = new St(); s.id = o.getString("id"); s.name = o.getString("name"); s.sub = o.optString("sub"); s.url = o.getString("url");
                 JSONArray k = o.optJSONArray("kan"); if (k != null) { s.kan = new String[k.length()]; for (int j = 0; j < k.length(); j++) s.kan[j] = k.getString(j); }
                 String d = prefs(c).getString("direct:" + s.id, null); // נמצא בחיפוש / "" = לא עובד
-                s.direct = d != null ? d : o.optString("direct", ""); l.add(s); }
+                s.direct = d != null && !d.isEmpty() ? d : o.optString("direct", ""); l.add(s); } // 21/12: "" ישן מגיבוי שנכשל לא דורס את הכתובת הקבועה
         } catch (Exception e) { /* אין רשימה */ }
         return cache = l;
     }
@@ -198,6 +199,7 @@ public class RadioService extends MediaLibraryService {
     @Override
     public void onCreate() {
         super.onCreate();
+        LocalEngine.init(this);
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(8000).setReadTimeoutMs(20000).setUserAgent("Mozilla/5.0 (Linux; Android) GatesRadio");
         exo = new ExoPlayer.Builder(this)
@@ -210,12 +212,7 @@ public class RadioService extends MediaLibraryService {
         exo.addListener(new Player.Listener() {
             @Override public void onPlayerError(@NonNull PlaybackException e) {
                 state = "err";
-                // שידור ישיר של כאן נכשל פעמיים – חוזרים ל-Triton (שלא יישאר בלי רדיו); החיפוש הבא ינסה שוב
-                MediaItem cm = exo.getCurrentMediaItem(); St cs = cm == null ? null : find(RadioService.this, cm.mediaId);
-                if (cs != null && viaDirect(cs) && ++directFails >= 2) {
-                    directFails = 0; cs.direct = ""; prefs(RadioService.this).edit().putString("direct:" + cs.id, "").putLong("kanProbe", 0).apply();
-                    exo.replaceMediaItem(exo.getCurrentMediaItemIndex(), item(cs)); exo.prepare(); return;
-                }
+                // 21/12 (הבעלים: "לא רוצה פרסומות"): בלי מעבר ל-Triton כשהשידור הישיר של כאן נופל – מתחברים שוב לשידור הישיר
                 // נפילת אינטרנט / שרת: מתחברים מחדש לבד, כל עוד לא לחצו עצירה
                 long wait = Math.min(10000, 1000L << Math.min(fails++, 4)); // 1, 2, 4, 8, 10 שנ׳
                 main.postDelayed(() -> { if (exo.getPlayWhenReady() && exo.getMediaItemCount() > 0) { exo.prepare(); } }, wait);
@@ -223,7 +220,10 @@ public class RadioService extends MediaLibraryService {
             @Override public void onEvents(@NonNull Player p, @NonNull Player.Events ev) {
                 MediaItem m = p.getCurrentMediaItem(); curId = m == null ? "" : m.mediaId;
                 int s = p.getPlaybackState();
-                if (s == Player.STATE_READY && p.isPlaying()) { state = "play"; fails = 0; directFails = 0; }
+                if (s == Player.STATE_IDLE) loggedId = ""; // אחרי נפילה / עצירה = נרשם שוב דרך מה חזר
+                if (s == Player.STATE_READY && p.isPlaying()) { state = "play"; fails = 0; directFails = 0;
+                    St ps = m == null ? null : find(RadioService.this, m.mediaId); // 21/12: ביומן – דרך איזה חיבור התחנה מתנגנת (בדיקת הפרסומות)
+                    if (ps != null && !ps.id.equals(loggedId)) { loggedId = ps.id; LocalEngine.log("📻 " + ps.name + ": " + (viaDirect(ps) ? "שידור ישיר של כאן" : ps.kan.length > 0 ? "דרך Triton (ייתכנו פרסומות)" : "שידור רגיל")); } }
                 else if (s == Player.STATE_BUFFERING && p.getPlayWhenReady()) state = "buf";
                 else if (p.getPlayerError() == null) state = "stop";
                 if (m != null) prefs(RadioService.this).edit().putString("last", m.mediaId).apply();
