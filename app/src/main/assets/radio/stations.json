@@ -22,10 +22,7 @@
   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_BET.mp3",
   "logo": "kanbet.jpg",
   "c": "#00a3e0",
-  "kan": [
-   "kanbet"
-  ],
-  "direct": "https://kanbet.media.kan.org.il/hls/live/2024811/2024811/playlist.m3u8"
+  "direct": "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_reshet_bet/live.livx/playlist.m3u8?renditions&dvr=120000"
  },
  {
   "id": "kangimel",
@@ -34,11 +31,7 @@
   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_GIMMEL.mp3",
   "logo": "kangimel.jpg",
   "c": "#e5007d",
-  "kan": [
-   "kangimmel",
-   "kangimel",
-   "kan-gimmel"
-  ]
+  "direct": "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_gimel/live.livx/playlist.m3u8?renditions&dvr=120000"
  },
  {
   "id": "kan88",
@@ -47,9 +40,7 @@
   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_88.mp3",
   "logo": "kan88.jpg",
   "c": "#ff6b00",
-  "kan": [
-   "kan88"
-  ]
+  "direct": "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_88/live.livx/playlist.m3u8?renditions&dvr=120000"
  },
  {
   "id": "fm103",
@@ -90,11 +81,7 @@
   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_TARBUT.mp3",
   "logo": "kantarbut.jpg",
   "c": "#7b2d8e",
-  "kan": [
-   "kantarbut",
-   "kantarbot",
-   "kan-tarbut"
-  ]
+  "direct": "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_tarbut/live.livx/playlist.m3u8?renditions&dvr=120000"
  },
  {
   "id": "kanmusica",
@@ -103,13 +90,7 @@
   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_KOL_HAMUSICA.mp3",
   "logo": "kanmusica.jpg",
   "c": "#8a6d3b",
-  "kan": [
-   "kankolhamusica",
-   "kanmusica",
-   "kolhamusica",
-   "kanmusic",
-   "kanklassi"
-  ]
+  "direct": "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_kol_hamuzika/live.livx/playlist.m3u8?renditions&dvr=120000"
  },
  {
   "id": "kanmoreshet",
@@ -118,10 +99,7 @@
   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_MORESHET.mp3",
   "logo": "kanmoreshet.jpg",
   "c": "#1e5aa8",
-  "kan": [
-   "kanmoreshet",
-   "moreshet"
-  ]
+  "direct": "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_moreshet/live.livx/playlist.m3u8?renditions&dvr=120000"
  },
  {
   "id": "kanreka",
@@ -130,10 +108,7 @@
   "url": "https://playerservices.streamtheworld.com/api/livestream-redirect/KAN_REKA.mp3",
   "logo": "kanreka.jpg",
   "c": "#00a19a",
-  "kan": [
-   "kanreka",
-   "reka"
-  ]
+  "direct": "https://kancdn.medonecdn.net/livehls/oil/kancdn-live/live/radio/kan_reka/live.livx/playlist.m3u8?renditions&dvr=120000"
  },
  {
   "id": "kolchai",

@@ -54,18 +54,17 @@ public class RadioService extends MediaLibraryService {
     private MediaLibrarySession session;
     private ExoPlayer exo;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private int fails = 0, directFails = 0;
+    private int fails = 0;
     private String loggedId = "";
     private St cs0() { MediaItem m = exo == null ? null : exo.getCurrentMediaItem(); return m == null ? null : find(this, m.mediaId); }
 
     // ---------- התחנות ----------
     // 20/12 (הבעלים: "פרסומות כמו בטיון אין"): תחנות כאן עוברות ב-Triton (StreamTheWorld) שמכניסה פרסומות משלה.
-    // direct = השידור הישיר של כאן (HLS, פתוח רק בישראל); kan = שמות שרת לחיפוש הכתובת הישירה מהטלפון (probeKan).
-    static final class St { String id, name, sub, url; volatile String direct; String[] kan = new String[0]; }
+    // direct = השידור הישיר של כאן (HLS). 22/12: הכתובות הקודמות (*.media.kan.org.il) לא קיימות – עברנו לשרת השידור של כאן (kancdn), נבדק לכל 7 התחנות.
+    static final class St { String id, name, sub, url; String direct; }
     static boolean viaDirect(St s) { return s.direct != null && !s.direct.isEmpty(); }
-    static String srcLabel(St s) { return viaDirect(s) ? "שידור ישיר של כאן" : s.kan.length > 0 ? "מחפש את השידור הישיר של כאן…" : ""; }
-    // 21/12 (הבעלים: "לשום תחנה שלא יהיו פרסומות"): תחנת כאן בלי כתובת ישירה לא מתנגנת דרך Triton – כתובת ריקה (שגיאה) + חיפוש מיד
-    static String uri(St s) { return viaDirect(s) ? s.direct : s.kan.length > 0 ? "about:noads" : s.url; }
+    static String srcLabel(St s) { return viaDirect(s) ? "שידור ישיר של כאן" : ""; }
+    static String uri(St s) { return viaDirect(s) ? s.direct : s.url; }
     private static List<St> cache;
     static synchronized List<St> stations(Context c) {
         if (cache != null) return cache;
@@ -73,9 +72,7 @@ public class RadioService extends MediaLibraryService {
         try (InputStream in = c.getAssets().open("radio/stations.json"); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
             JSONArray a = new JSONArray(sc.hasNext() ? sc.next() : "[]");
             for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); St s = new St(); s.id = o.getString("id"); s.name = o.getString("name"); s.sub = o.optString("sub"); s.url = o.getString("url");
-                JSONArray k = o.optJSONArray("kan"); if (k != null) { s.kan = new String[k.length()]; for (int j = 0; j < k.length(); j++) s.kan[j] = k.getString(j); }
-                String d = prefs(c).getString("direct:" + s.id, null); // נמצא בחיפוש / "" = לא עובד
-                s.direct = d != null && !d.isEmpty() ? d : o.optString("direct", ""); l.add(s); } // 21/12: "" ישן מגיבוי שנכשל לא דורס את הכתובת הקבועה
+                s.direct = o.optString("direct", ""); l.add(s); }
         } catch (Exception e) { /* אין רשימה */ }
         return cache = l;
     }
@@ -163,52 +160,6 @@ public class RadioService extends MediaLibraryService {
         try { if (netCb != null) ((android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE)).unregisterNetworkCallback(netCb); } catch (Throwable t) { }
     }
 
-    // 20/12: חיפוש הכתובות הישירות של כאן מהטלפון (בישראל – מהשרת בגרמניה זה חסום). פעם ביום, ברקע:
-    // לכל תחנת כאן בלי כתובת: שם שרת שקיים (DNS) × מספר שידור סביב זה של כאן ב (2024811) → playlist.m3u8 שמתחיל ב-#EXTM3U.
-    private volatile boolean probing = false;
-    private void probeKan() { probeKan(false); }
-    private void probeKan(boolean now) {
-        final SharedPreferences pr = prefs(this);
-        if (probing) return;
-        long ago = System.currentTimeMillis() - pr.getLong("kanProbe", 0);
-        if (ago < (now ? 600000L : 86400000L)) return; // כשמנגנים תחנה בלי כתובת – לכל היותר פעם ב-10 דק׳
-        probing = true;
-        pr.edit().putLong("kanProbe", System.currentTimeMillis()).apply();
-        new Thread(() -> {
-            for (St s : stations(this)) {
-                if (s.kan.length == 0) continue;
-                if (viaDirect(s) && okM3u8(s.direct)) continue;
-                String found = "";
-                for (String host : s.kan) {
-                    String h = host + ".media.kan.org.il";
-                    try { java.net.InetAddress a = java.net.InetAddress.getByName(h); if (a.isLoopbackAddress()) continue; } catch (Exception e) { continue; }
-                    for (int n = 2024800; n <= 2024840 && found.isEmpty(); n++) {
-                        String u = "https://" + h + "/hls/live/" + n + "/" + n + "/playlist.m3u8";
-                        if (okM3u8(u)) found = u;
-                    }
-                    if (!found.isEmpty()) break;
-                }
-                if (found.isEmpty() && viaDirect(s)) continue; // כתובת קבועה (כאן ב') / שנמצאה קודם – לא נמחקת בגלל נפילה רגעית
-                s.direct = found; pr.edit().putString("direct:" + s.id, found).apply();
-                LocalEngine.log("📻 חיפוש שידור ישיר – " + s.name + ": " + (found.isEmpty() ? "לא נמצא (לא מתנגנת, בלי פרסומות)" : "נמצא"));
-            }
-            probing = false;
-            main.post(() -> { // התחנה שמנסים לנגן עכשיו קיבלה כתובת – מנגנים
-                MediaItem cm = exo == null ? null : exo.getCurrentMediaItem(); St cs = cm == null ? null : find(this, cm.mediaId);
-                if (cs != null && viaDirect(cs) && exo.getPlayWhenReady() && exo.getPlayerError() != null) { exo.replaceMediaItem(exo.getCurrentMediaItemIndex(), item(cs)); exo.prepare(); }
-            });
-        }, "kan-probe").start();
-    }
-    static boolean okM3u8(String u) {
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection(); c.setConnectTimeout(4000); c.setReadTimeout(4000);
-            if (c.getResponseCode() != 200) return false;
-            byte[] b = new byte[7]; int n = c.getInputStream().read(b);
-            return n == 7 && "#EXTM3U".equals(new String(b, "US-ASCII"));
-        } catch (Exception e) { return false; } finally { if (c != null) c.disconnect(); }
-    }
-
     // ---------- הנגן ----------
     @Override
     public void onCreate() {
@@ -226,8 +177,9 @@ public class RadioService extends MediaLibraryService {
         exo.addListener(new Player.Listener() {
             @Override public void onPlayerError(@NonNull PlaybackException e) {
                 state = "err";
-                // 21/12 (הבעלים: "לא רוצה פרסומות"): בלי מעבר ל-Triton כשהשידור הישיר של כאן נופל – מתחברים שוב לשידור הישיר
-                if (cs0() != null && !viaDirect(cs0()) && cs0().kan.length > 0) { probeKan(true); return; } // תחנת כאן בלי כתובת ישירה – מחפשים, לא Triton
+                St es = cs0(); // 22/12: סיבת הכישלון ביומן (פעם אחת לכל רצף נפילות)
+                if (es != null && fails == 0) LocalEngine.log("📻 " + es.name + ": לא מתחבר – " + e.getErrorCodeName());
+                if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) exo.seekToDefaultPosition(); // נשארנו מאחור (קליטה חלשה) – קופצים לשידור החי
                 // נפילת אינטרנט / שרת: מתחברים מחדש לבד, כל עוד לא לחצו עצירה
                 long wait = Math.min(10000, 1000L << Math.min(fails++, 4)); // 1, 2, 4, 8, 10 שנ׳
                 main.postDelayed(() -> { if (exo.getPlayWhenReady() && exo.getMediaItemCount() > 0) { exo.prepare(); } }, wait);
@@ -236,16 +188,15 @@ public class RadioService extends MediaLibraryService {
                 MediaItem m = p.getCurrentMediaItem(); curId = m == null ? "" : m.mediaId;
                 int s = p.getPlaybackState();
                 if (s == Player.STATE_IDLE) loggedId = ""; // אחרי נפילה / עצירה = נרשם שוב דרך מה חזר
-                if (s == Player.STATE_READY && p.isPlaying()) { state = "play"; fails = 0; directFails = 0;
+                if (s == Player.STATE_READY && p.isPlaying()) { state = "play"; fails = 0;
                     St ps = m == null ? null : find(RadioService.this, m.mediaId); // 21/12: ביומן – דרך איזה חיבור התחנה מתנגנת (בדיקת הפרסומות)
-                    if (ps != null && !ps.id.equals(loggedId)) { loggedId = ps.id; LocalEngine.log("📻 " + ps.name + ": " + (viaDirect(ps) ? "שידור ישיר של כאן" : ps.kan.length > 0 ? "דרך Triton (ייתכנו פרסומות)" : "שידור רגיל")); } }
+                    if (ps != null && !ps.id.equals(loggedId)) { loggedId = ps.id; LocalEngine.log("📻 " + ps.name + ": " + (viaDirect(ps) ? "שידור ישיר של כאן" : "שידור רגיל")); } }
                 else if (s == Player.STATE_BUFFERING && p.getPlayWhenReady()) state = "buf";
                 else if (p.getPlayerError() == null) state = "stop";
                 if (m != null) prefs(RadioService.this).edit().putString("last", m.mediaId).apply();
             }
         });
         watchMicAndNet();
-        probeKan();
         // השהיה = ניתוק מהשידור (כמו רדיו), וחזרה = השידור החי של עכשיו
         Player live = new ForwardingPlayer(exo) {
             @Override public void pause() { micPaused = false; super.pause(); super.stop(); } // עצירה ידנית – לא לחזור לבד אחרי הקלטה
