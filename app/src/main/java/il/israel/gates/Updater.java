@@ -89,7 +89,7 @@ final class Updater {
     private static volatile int pct = 0;
 
     /** 22/12 (הבעלים: ההורדה ברכב נתקעת): קליטה חלשה = ממשיכים מאותה נקודה (Range) במקום להתחיל מחדש. מוותרים אחרי 12 ניסיונות רצופים בלי
-     *  התקדמות, והחלק שירד נשמר ללחיצה הבאה. If-Range: אם יצאה בינתיים גרסה חדשה – השרת שולח הכול מההתחלה. */
+     *  התקדמות, והחלק שירד נשמר ללחיצה הבאה. אם יצאה בינתיים גרסה חדשה (ETag אחר) – מתחילים מההתחלה; השרת מתעלם מ-If-Range, לכן בודקים כאן. */
     private static long download(Context app, java.io.File f, android.os.Handler ui) throws Exception {
         android.content.SharedPreferences sp = app.getSharedPreferences("gates", Context.MODE_PRIVATE);
         java.io.File part = new java.io.File(app.getCacheDir(), "upd.part");
@@ -104,10 +104,11 @@ final class Updater {
                 h = (HttpURLConnection) new URL(apk()).openConnection();
                 h.setConnectTimeout(15000); h.setReadTimeout(20000); h.setInstanceFollowRedirects(true); h.setRequestProperty("User-Agent", "GatesApp");
                 h.setRequestProperty("Accept-Encoding", "identity");
-                if (at > 0) { h.setRequestProperty("Range", "bytes=" + at + "-"); h.setRequestProperty("If-Range", tag); }
+                if (at > 0) { h.setRequestProperty("Range", "bytes=" + at + "-"); }
                 int code = h.getResponseCode();
                 if (code == 416) { part.delete(); throw new Exception("החלק השמור לא תקין"); }
                 if (code != 200 && code != 206) throw new Exception("השרת ענה " + code);
+                if (code == 206 && !tag.equals(h.getHeaderField("ETag"))) { sp.edit().remove("updEtag").commit(); throw new Exception("יצאה גרסה חדשה – מתחיל מההתחלה"); }
                 if (code == 200) { at = got = 0; String et = h.getHeaderField("ETag"); sp.edit().putString("updEtag", et == null ? "" : et).commit(); }
                 long len = h.getContentLengthLong(), want = len > 0 ? at + len : 0;
                 try (InputStream in = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(part, code == 206)) {
