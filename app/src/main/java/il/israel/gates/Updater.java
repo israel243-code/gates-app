@@ -60,6 +60,8 @@ final class Updater {
         }
         // 20/12: הורדה ישירה בתוך האפליקציה (לא DownloadManager): ברכב הרשת הרגילה בלי אינטרנט והאפליקציה עוברת לסים,
         // אבל שירות ההורדות של אנדרואיד לא – ההורדה נכשלה והרכב נתקע בגרסה 118 מ-13/12. עכשיו: הורדה, בדיקת חתימה וגרסה, התקנה.
+        if (busy) { Toast.makeText(a, "⬇️ ההורדה כבר רצה" + (pct > 0 ? " (" + pct + "%)" : "") + "…", Toast.LENGTH_LONG).show(); return; }
+        busy = true; pct = 0;
         Toast.makeText(a, "⬇️ מוריד את העדכון…", Toast.LENGTH_LONG).show();
         final Context app = a.getApplicationContext();
         final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -67,11 +69,7 @@ final class Updater {
             String err = null;
             try {
                 java.io.File f = new java.io.File(app.getCacheDir(), "upd.apk");
-                HttpURLConnection h = (HttpURLConnection) new URL(apk()).openConnection();
-                h.setConnectTimeout(20000); h.setReadTimeout(60000); h.setInstanceFollowRedirects(true); h.setRequestProperty("User-Agent", "GatesApp");
-                long want = h.getContentLengthLong(), got = 0;
-                try (InputStream in = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(f)) { byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) { o.write(b, 0, n); got += n; } }
-                if (want > 0 && got != want) throw new Exception("ההורדה נקטעה (" + got / 1024 + " מתוך " + want / 1024 + "KB)");
+                long got = download(app, f, ui);
                 android.content.pm.PackageManager pm = app.getPackageManager();
                 @SuppressWarnings("deprecation") android.content.pm.PackageInfo p = pm.getPackageArchiveInfo(f.getPath(), android.content.pm.PackageManager.GET_SIGNATURES);
                 @SuppressWarnings("deprecation") android.content.pm.PackageInfo me = pm.getPackageInfo(app.getPackageName(), android.content.pm.PackageManager.GET_SIGNATURES);
@@ -82,8 +80,57 @@ final class Updater {
                 final android.net.Uri u = android.net.Uri.fromFile(f);
                 ui.post(() -> { if (!SilentInstall.start(app, u)) Toast.makeText(app, "ההתקנה לא התחילה. נסה שוב.", Toast.LENGTH_LONG).show(); });
             } catch (Exception e) { err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
+            busy = false;
             if (err != null) { final String m = err; LocalEngine.log("⚠️ עדכון: " + m); ui.post(() -> Toast.makeText(app, "⚠️ " + m, Toast.LENGTH_LONG).show()); }
         }).start();
+    }
+
+    private static volatile boolean busy = false;
+    private static volatile int pct = 0;
+
+    /** 22/12 (הבעלים: ההורדה ברכב נתקעת): קליטה חלשה = ממשיכים מאותה נקודה (Range) במקום להתחיל מחדש. מוותרים אחרי 12 ניסיונות רצופים בלי
+     *  התקדמות, והחלק שירד נשמר ללחיצה הבאה. If-Range: אם יצאה בינתיים גרסה חדשה – השרת שולח הכול מההתחלה. */
+    private static long download(Context app, java.io.File f, android.os.Handler ui) throws Exception {
+        android.content.SharedPreferences sp = app.getSharedPreferences("gates", Context.MODE_PRIVATE);
+        java.io.File part = new java.io.File(app.getCacheDir(), "upd.part");
+        String last = "";
+        long shown = System.currentTimeMillis();
+        for (int bad = 0; bad < 12; ) {
+            String tag = sp.getString("updEtag", "");
+            if (tag.isEmpty()) part.delete();
+            long at = part.length(), got = at;
+            HttpURLConnection h = null;
+            try {
+                h = (HttpURLConnection) new URL(apk()).openConnection();
+                h.setConnectTimeout(15000); h.setReadTimeout(20000); h.setInstanceFollowRedirects(true); h.setRequestProperty("User-Agent", "GatesApp");
+                h.setRequestProperty("Accept-Encoding", "identity");
+                if (at > 0) { h.setRequestProperty("Range", "bytes=" + at + "-"); h.setRequestProperty("If-Range", tag); }
+                int code = h.getResponseCode();
+                if (code == 416) { part.delete(); throw new Exception("החלק השמור לא תקין"); }
+                if (code != 200 && code != 206) throw new Exception("השרת ענה " + code);
+                if (code == 200) { at = got = 0; String et = h.getHeaderField("ETag"); sp.edit().putString("updEtag", et == null ? "" : et).commit(); }
+                long len = h.getContentLengthLong(), want = len > 0 ? at + len : 0;
+                try (InputStream in = h.getInputStream(); java.io.FileOutputStream o = new java.io.FileOutputStream(part, code == 206)) {
+                    byte[] b = new byte[65536]; int n;
+                    while ((n = in.read(b)) > 0) {
+                        o.write(b, 0, n); got += n; bad = 0;
+                        if (want > 0) pct = (int) (got * 100 / want);
+                        if (System.currentTimeMillis() - shown > 8000) { shown = System.currentTimeMillis(); final int p = pct; ui.post(() -> Toast.makeText(app, "⬇️ מוריד את העדכון: " + p + "%", Toast.LENGTH_SHORT).show()); }
+                    }
+                }
+                if (want > 0 && got < want) throw new Exception("החיבור נקטע");
+                sp.edit().remove("updEtag").commit();
+                f.delete();
+                if (!part.renameTo(f)) throw new Exception("אין אפשרות לשמור את הקובץ");
+                return got;
+            } catch (Exception e) {
+                String w = e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " " + e.getMessage());
+                if (!w.equals(last)) LocalEngine.log("⬇️ העדכון נעצר אחרי " + got / 1024 + "KB (" + w + ") – ממשיך לנסות");
+                last = w; bad++;
+            } finally { if (h != null) h.disconnect(); }
+            Thread.sleep(4000);
+        }
+        throw new Exception("הקליטה חלשה מדי. מה שירד נשמר – לחיצה נוספת תמשיך מאותה נקודה");
     }
 
     /** 🔔 לפעמון בדשבורד (מצב מנהל, 18/11): בדיקה שקטה ברקע; known = מספר הבנייה האחרונה שנמצאה (0 = לא ידוע) */
@@ -115,8 +162,8 @@ final class Updater {
             String notes = "";
             try {
                 HttpURLConnection c = (HttpURLConnection) new URL(api()).openConnection();
-                c.setConnectTimeout(8000);
-                c.setReadTimeout(8000);
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(15000);
                 c.setRequestProperty("Accept", "application/vnd.github+json");
                 c.setRequestProperty("User-Agent", "GatesApp");
                 try (InputStream in = c.getInputStream(); Scanner s = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
@@ -128,6 +175,7 @@ final class Updater {
                     notes = j.optString("body", "");
                 }
             } catch (Exception e) {
+                LocalEngine.log("⚠️ בדיקת עדכון נכשלה: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " " + e.getMessage()));
                 if (!silent) a.runOnUiThread(() -> Toast.makeText(a, "לא הצלחתי לבדוק עכשיו. נסה שוב בעוד רגע.", Toast.LENGTH_LONG).show());
                 return;
             }
