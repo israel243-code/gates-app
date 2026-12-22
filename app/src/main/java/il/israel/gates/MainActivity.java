@@ -733,6 +733,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String wkState() { return WorkoutService.state(MainActivity.this); }
         // 🎙️ 15/12: הקלטת פגישה ברקע (MeetingRecService) – מהכפתור בדשבורד ומהפס האדום
         @JavascriptInterface public String mtgStart() { if (!ok()) return "no"; return MeetingRecService.begin(MainActivity.this); }
+        @JavascriptInterface public String mtgCont(String root) { if (!ok()) return "no"; return MeetingRecService.begin(MainActivity.this, root); } // ⏯️ 22/12: המשך פגישה, גם כזו שהתחילה במכשיר אחר
         @JavascriptInterface public void mtgPause() { if (!ok()) return; MeetingRecService.togglePause(MainActivity.this); }
         @JavascriptInterface public void mtgStop() { if (!ok()) return; MeetingRecService.finish(MainActivity.this); }
         /** 📻 20/12: רדיו – נגן באפליקציה (ממשיך כשהמסך כבוי, באנדרואיד אוטו ובהתראה) */
