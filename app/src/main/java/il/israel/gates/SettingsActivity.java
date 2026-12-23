@@ -102,6 +102,7 @@ public class SettingsActivity extends Activity {
 
         // --- 2. רכבים ---
         if (!car) Ui.button(this, root, "⏰ שעון מעורר (רטט + קוד סודי)", true, v -> startActivity(new Intent(this, Alarm.SetActivity.class)));
+        if (ApkClean.relevant(this)) Ui.button(this, root, "🧹 מחק קבצי התקנה מהטלפון", false, v -> ApkClean.ask(this, () -> {})); // 23/12
         Ui.button(this, root, "📸 צלם את המסך ושלח לבדיקה", false, v -> Snap.take(this, "מסך ההגדרות")); // 22/11
         if (Prefs.carScreen(this)) Ui.button(this, root, "🎥 קליפים מהרכב (מהכרטיס, בלי אינטרנט)", true, v -> startActivity(new Intent(this, ClipsActivity.class)));
         LinearLayout cars = Ui.card(this, root, car ? "🚗 מסך הרכב" : "🚗 הרכבים שלי");

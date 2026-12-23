@@ -38,6 +38,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" /> <!-- 🧹 23/12: מחיקת קבצי התקנה – רק במצב מנהל, כבוי עד שמאשרים -->
 
     <application
         android:requestLegacyExternalStorage="true"
@@ -88,6 +89,7 @@
         <activity android:name=".PatternActivity" android:exported="false" />
         <activity android:name=".ClipsActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden" />
 
+        <activity android:name=".ApkCleanActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service android:name=".NoteJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <service android:name=".WorkoutService" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".MeetingRecService" android:exported="false" android:foregroundServiceType="microphone" /> <!-- 🎙️ 15/12: הקלטת פגישה ברקע -->
