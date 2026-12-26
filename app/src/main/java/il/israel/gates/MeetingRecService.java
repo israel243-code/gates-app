@@ -62,6 +62,8 @@ public class MeetingRecService extends Service {
     }
     static void finish(Context c) { if (on) c.startService(new Intent(c, MeetingRecService.class).setAction("stop")); }
     static void togglePause(Context c) { if (on) c.startService(new Intent(c, MeetingRecService.class).setAction("pause")); }
+    /** 🔒 26/12: "recLock" כבוי = ההתראה של ההקלטה לא מופיעה במסך הנעילה (לבחירת המשתמש בהגדרות) */
+    static void refresh(Context c) { if (on) c.startService(new Intent(c, MeetingRecService.class).setAction("refresh")); }
     static String state(Context c) {
         return "{\"on\":" + on + ",\"paused\":" + paused + ",\"dur\":" + dur() + ",\"pending\":" + pendingCount(c) + ",\"msg\":\"" + msg.replace("\\", "").replace("\"", "'") + "\"}";
     }
@@ -71,6 +73,7 @@ public class MeetingRecService extends Service {
     @Override public int onStartCommand(Intent i, int flags, int sid) {
         if (i == null) { stopSelf(); return START_NOT_STICKY; }
         if ("pause".equals(i.getAction())) { doPause(); return START_NOT_STICKY; }
+        if ("refresh".equals(i.getAction())) { if (on) update(); else stopSelf(); return START_NOT_STICKY; }
         if ("stop".equals(i.getAction())) { if (on) stopSelf(); return START_NOT_STICKY; }
         if (on) return START_NOT_STICKY;
         NotificationManager nm = getSystemService(NotificationManager.class);
@@ -154,18 +157,19 @@ public class MeetingRecService extends Service {
 
     private void update() { try { getSystemService(NotificationManager.class).notify(9, notif()); } catch (Exception e) { /* אין */ } }
     private Notification notif() {
+        boolean lockShow = Prefs.flag(this, "recLock", true);
         PendingIntent pi = PendingIntent.getActivity(this, 9, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent pp = PendingIntent.getService(this, 91, new Intent(this, MeetingRecService.class).setAction("pause"), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent ps = PendingIntent.getService(this, 92, new Intent(this, MeetingRecService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle(paused ? "⏸ הקלטת פגישה מושהית" : "🔴 מקליט פגישה")
             .setContentText(paused ? "נשמר. אפשר להמשיך כאן או במחשב" : "בסיום: תמלול וסיכום בוואטסאפ")
-            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(pi).setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_STATUS);
+            .setOngoing(true).setOnlyAlertOnce(true).setContentIntent(pi).setVisibility(lockShow ? Notification.VISIBILITY_PUBLIC : Notification.VISIBILITY_SECRET).setCategory(Notification.CATEGORY_STATUS);
         if (on && !paused && start > 0) b.setUsesChronometer(true).setShowWhen(true).setWhen(System.currentTimeMillis() - dur() * 1000);
         else b.setShowWhen(false);
         b.addAction(new Notification.Action.Builder(null, paused ? "▶ המשך" : "⏸ השהה", pp).build());
         b.addAction(new Notification.Action.Builder(null, "⏹ סיום ושליחה", ps).build());
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (lockShow && Build.VERSION.SDK_INT >= 36) { // "עדכון חי" מוצג גם במסך הנעילה
             try { Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class).invoke(b, true); } catch (Exception e) { /* אין */ }
             try { Notification.Builder.class.getMethod("setShortCriticalText", String.class).invoke(b, "🎙️"); } catch (Exception e) { /* אין */ }
         }

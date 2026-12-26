@@ -222,6 +222,17 @@ public class SettingsActivity extends Activity {
             ntc.addView(sw);
         }
 
+        // --- 🎙️ 26/12: הקלטת פגישה במסך הנעילה – לבחירה ---
+        if (!car && Prefs.isDash(Prefs.admin(this))) {
+            LinearLayout rc = Ui.card(this, root, "🎙️ הקלטת פגישה");
+            Ui.note(this, rc, "כשהמתג כבוי, ההקלטה ממשיכה כרגיל, אבל ההודעה והכפתורים שלה מופיעים רק אחרי שפותחים את הנעילה.");
+            Switch sw = new Switch(this);
+            sw.setText("להציג הקלטה במסך הנעילה"); sw.setTextSize(15); sw.setTextColor(Ui.INK); sw.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+            sw.setChecked(Prefs.flag(this, "recLock", true));
+            sw.setOnCheckedChangeListener((v, on) -> { Prefs.setFlag(this, "recLock", on); MeetingRecService.refresh(this); });
+            rc.addView(sw);
+        }
+
         // --- 🪟 28/11: במסך הרכב – הודעה קופצת בלי צליל כששער נפתח (גם כשהאפליקציה לא פתוחה) ---
         if (car) {
             LinearLayout pc = Ui.card(this, root, "🪟 הודעה קופצת כששער נפתח");
