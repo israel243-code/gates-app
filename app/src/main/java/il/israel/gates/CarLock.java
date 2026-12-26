@@ -42,7 +42,8 @@ final class CarLock {
             return android.util.Base64.encodeToString(d, android.util.Base64.NO_WRAP);
         } catch (Exception e) { return null; }
     }
-    static void set(Context c, String pattern) { p(c).edit().putString("h", hash(c, pattern)).putInt("bad", 0).apply(); }
+    static void set(Context c, String pattern) { p(c).edit().putString("h", hash(c, pattern)).putLong("setAt", System.currentTimeMillis()).putInt("bad", 0).apply(); }
+    static long setAt(Context c) { return p(c).getLong("setAt", 0); } // 26/12: מתי נוצרה התבנית (CarSafe)
     static boolean check(Context c, String pattern) {
         String h = p(c).getString("h", null);
         boolean ok = h != null && h.equals(hash(c, pattern));

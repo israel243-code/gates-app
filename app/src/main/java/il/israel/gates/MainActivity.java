@@ -162,6 +162,8 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, SettingsActivity.class));
         }
         openWeb();
+        CarSafe.restore(this);
+        CarSafe.ensureKey(this, () -> { if (web != null && CarLock.isGatesPage(this, web.getUrl())) web.post(this::openWeb); }); // 🔑 26/12
     }
 
     private int dp(int v) { return (int) (v * getResources().getDisplayMetrics().density); }
@@ -236,7 +238,7 @@ public class MainActivity extends Activity {
                         String s = j.optString("state");
                         if ("ok".equals(s) && Prefs.valid(j.optString("link"))) {
                             pairId = null;
-                            Prefs.setUrl(this, j.getString("link"));
+                            CarSafe.paired(this, j.getString("link")); // 26/12: המפתח של הרכב; ההגדרות חוזרות מהשרת ב-show
                             Toast.makeText(this, "✅ מסך הרכב מחובר", Toast.LENGTH_LONG).show();
                             show();
                             CarCheck.run(this, "אחרי חיבור בברקוד");
@@ -416,7 +418,7 @@ public class MainActivity extends Activity {
         ws.setGeolocationEnabled(true);
         ws.setCacheMode(online() ? WebSettings.LOAD_DEFAULT : WebSettings.LOAD_CACHE_ELSE_NETWORK); // 📵 22/11: בלי תקשורת – העותק השמור של הדף
         watchNet();
-        ws.setUserAgentString(ws.getUserAgentString() + " GatesApp/1"); // הדף מזהה שזו האפליקציה (מסתיר שידור מהדפדפן, מציג "הגדרות")
+        ws.setUserAgentString(ws.getUserAgentString() + (Prefs.carScreen(this) ? " GatesCar/1" : "") + " GatesApp/1"); // הדף מזהה שזו האפליקציה (מסתיר שידור מהדפדפן, מציג "הגדרות")
         uaStr = ws.getUserAgentString();
         web.addJavascriptInterface(new Bridge(), "GatesApp");
         final String host = Uri.parse(start).getHost(); siteHost = host;
@@ -700,7 +702,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void checkUpdate() { if (!ok()) return; runOnUiThread(() -> Updater.check(MainActivity.this, false)); }
         @JavascriptInterface public String version() { return Updater.currentName(MainActivity.this); }
         /** דף הכניסה עם מספר טלפון (/join) מחזיר את הקישור האישי – נשמר כמו קישור שנלחץ בוואטסאפ (18/11) */
-        @JavascriptInterface public void saveLink(String u) { if (!ok()) return; if (Prefs.valid(u)) runOnUiThread(() -> { Prefs.setUrl(MainActivity.this, u); show(); }); }
+        @JavascriptInterface public void saveLink(String u) { if (!ok()) return; if (Prefs.valid(u)) runOnUiThread(() -> { if (CarSafe.hasKey(MainActivity.this) && (web == null || web.getUrl() == null || !web.getUrl().contains("/join"))) return; /* 🔑 26/12: הדשבורד לא מחליף את המפתח של הרכב */ Prefs.setUrl(MainActivity.this, u); show(); }); }
         /** דף השערים: המשתמש שינה הגדרה (מיקום / מרחק / שערים) – הטלפון יעדכן את הנתונים השמורים בנסיעה הבאה */
         @JavascriptInterface public void gatesChanged() { if (!ok()) return; getSharedPreferences("gates", MODE_PRIVATE).edit().putBoolean("stDirty", true).apply(); }
         /** 📧 קישור מייל מהדף: ישר לאפליקציית Gmail (בלי לעבור דרך הדפדפן הפנימי) – 18/11 */

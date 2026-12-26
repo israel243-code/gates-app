@@ -25,7 +25,7 @@ final class DevMode {
     static volatile boolean busy = false;
 
     static void ensure(Context c) {
-        if (!Prefs.carScreen(c) || busy) return;
+        if (!Prefs.carScreen(c) || busy || Prefs.locUrl(c) == null) return; // 26/12: מסך לא מחובר (מצב פרטיות) – לא מבקשים כלום מהרכב
         SharedPreferences sp = c.getSharedPreferences("gates", Context.MODE_PRIVATE);
         int ver = Updater.current(c);
         long ago = System.currentTimeMillis() - sp.getLong("devAt", 0);

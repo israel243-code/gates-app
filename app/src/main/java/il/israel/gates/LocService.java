@@ -216,7 +216,7 @@ public class LocService extends Service implements LocationListener {
                     try (InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream(); Scanner s = new Scanner(in, "UTF-8").useDelimiter("\\A")) { if (s.hasNext()) r = s.next(); }
                     boolean standby = r.contains("\"standby\"");
                     if (standby && !"הרכב משדר – הטלפון בהמתנה".equals(state)) LocalEngine.log("🚗 הרכב משדר בעצמו – הטלפון בהמתנה");
-                    state = standby ? "הרכב משדר – הטלפון בהמתנה" : "משדר";
+                    state = standby ? "הרכב משדר – הטלפון בהמתנה" : r.contains("\"paused\"") ? "⏸️ השערים מושבתים ברכב" : "משדר"; // 26/12: CarSafe
                     if (r.contains("\"open\"")) h.post(() -> show("🚪 נשלחה פקודת פתיחה"));
                     try { org.json.JSONObject sk = new org.json.JSONObject(r).optJSONObject("stuck"); if (sk != null) { LocalEngine.log("🚧 " + sk.optString("label") + " – נראה שהשער תקוע"); Notify.stuck(LocService.this, sk.optString("label")); } } catch (Exception x) { /* בלי */ }
                     try { // 🔔 פתיחות של המשתמש הזה שהשרת דיווח עליהן – התראה פעם אחת לכל אחת

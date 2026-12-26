@@ -39,7 +39,7 @@ public class SettingsActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) { super.onCreate(b); if (CarLock.guard(this)) return; Ui.theme(this); getWindow().setStatusBarColor(Color.parseColor("#1E3A8A")); build(); }
     @Override protected void onResume() { super.onResume(); build(); }
-    @Override protected void onPause() { super.onPause(); h.removeCallbacksAndMessages(null); }
+    @Override protected void onPause() { super.onPause(); h.removeCallbacksAndMessages(null); CarSafe.backup(this); }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) { build(); }
 
     private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
@@ -154,6 +154,7 @@ public class SettingsActivity extends Activity {
             }
         }
         }
+        if (car && Prefs.valid(Prefs.url(this))) CarSafe.cards(this, root); // ⏸️ 🔧 26/12
         // 🚗 חיבור מסך רכב מהטלפון: סריקת הברקוד או הקלדת הקוד שעל המסך (19/11)
         if (!car && Prefs.valid(Prefs.url(this))) {
             LinearLayout pc = Ui.card(this, root, "🖥️ חיבור מסך רכב");

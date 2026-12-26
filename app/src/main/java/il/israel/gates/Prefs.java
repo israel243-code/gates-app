@@ -14,7 +14,7 @@ final class Prefs {
     private static SharedPreferences p(Context c) { return c.getSharedPreferences("gates", Context.MODE_PRIVATE); }
 
     static String url(Context c) { return p(c).getString("url", ""); }
-    static void setUrl(Context c, String u) { p(c).edit().putString("url", u == null ? "" : u.trim()).apply(); }
+    static void setUrl(Context c, String u) { p(c).edit().putString("url", u == null ? "" : u.trim()).remove("carKey").apply(); } // carKey: ראה CarSafe
 
     /** נעילה: 0 = בלי, 1 = לפני כל פתיחה בכפתור, 2 = בכל כניסה לאפליקציה (18/11) */
     static int lock(Context c) { return carScreen(c) ? 0 : p(c).getInt("lock", 0); } // במסך הרכב אין נעילה (20/11)
