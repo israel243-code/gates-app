@@ -85,6 +85,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 📲 26/12: "שתף" אל העוזר – כבוי, Brand מדליק רק במצב מנהל -->
+        <activity android:name=".ShareActivity" android:label="העוזר שלי" android:enabled="false" android:exported="true"
+            android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".PatternActivity" android:exported="false" />
         <activity android:name=".WipeActivity" android:exported="false" android:process=":wipe" android:excludeFromRecents="true" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" /> <!-- 🔧 26/12: מצב פרטיות -->
