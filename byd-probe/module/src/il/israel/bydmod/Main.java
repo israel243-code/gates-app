@@ -20,9 +20,8 @@ import java.security.MessageDigest;
 import java.util.function.Consumer;
 
 /**
- * סקריפט 7 (20/12): התקנת עדכון השערים במסך הרכב. סקריפט 6 מצא: הרכב תקוע בגרסה 118 מאז 13/12, הקובץ החדש תקין,
- * וההורדה הישירה עובדת – כלומר ההורדה של אנדרואיד (DownloadManager) נכשלת ברכב (הרשת הרגילה בלי אינטרנט, האפליקציה עוברת לסים).
- * כאן: הורדה ישירה של הקובץ בחתימה של הגרסה המותקנת, בדיקת חתימה וגרסה, ופתיחת מסך ההתקנה של אנדרואיד (צריך ללחוץ "התקן").
+ * סקריפט 8 (27/12): אפליקציית השערים במסך הרכב לא מגיבה. התקנה מחדש (גם של אותה גרסה) סוגרת אותה ומפעילה מחדש,
+ * ההגדרות נשמרות. מדווח גם את גרסת הדפדפן הפנימי (WebView) של הרכב.
  */
 public class Main {
     static final String PKG = "il.israel.gates";
@@ -33,9 +32,10 @@ public class Main {
     static final String ACT = "il.israel.bydmod.GATES_INSTALL";
 
     public static String run(Context c, Consumer<String> progress) {
-        StringBuilder out = new StringBuilder("סקריפט 7: התקנת עדכון השערים ברכב\n");
+        StringBuilder out = new StringBuilder("סקריפט 8: התקנה מחדש של השערים ברכב\n");
         PackageManager pm = c.getPackageManager();
         String inst; long instVer;
+        try { PackageInfo w = android.webkit.WebView.getCurrentWebViewPackage(); out.append("דפדפן ברכב: ").append(w == null ? "לא ידוע" : w.packageName + " " + w.versionName).append('\n'); } catch (Throwable e) { out.append("דפדפן ברכב: לא ידוע\n"); }
         try {
             @SuppressWarnings("deprecation") PackageInfo pi = pm.getPackageInfo(PKG, PackageManager.GET_SIGNATURES);
             inst = fp(pi.signatures[0].toByteArray()); instVer = pi.versionCode;
@@ -58,7 +58,7 @@ public class Main {
         }
         if (!ok) return out.append("✗ לא נמצא קובץ עדכון בחתימה של הגרסה המותקנת\n").toString();
         out.append("הורד: גרסה ").append(ver).append(" (").append(f.length() / 1024).append("KB), החתימה מתאימה ✓\n");
-        if (ver <= instVer) return out.append("כבר מעודכן – אין מה להתקין\n").toString();
+        if (ver < instVer) return out.append("הקובץ ישן מהמותקן – לא מתקין\n").toString();
 
         final String[] res = { null };
         final Object lock = new Object();
