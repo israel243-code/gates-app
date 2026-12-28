@@ -78,7 +78,7 @@ final class Updater {
                 if (p.getLongVersionCode() <= current(app)) throw new Exception("כבר מעודכן");
                 LocalEngine.log("⬇️ עדכון " + p.getLongVersionCode() + " הורד (" + got / 1024 + "KB) – מתקין");
                 final android.net.Uri u = android.net.Uri.fromFile(f);
-                ui.post(() -> { if (!SilentInstall.start(app, u)) Toast.makeText(app, "ההתקנה לא התחילה. נסה שוב.", Toast.LENGTH_LONG).show(); });
+                ui.post(() -> { if (!SilentInstall.start(app, u)) SilentInstall.fallback(app, u); });
             } catch (Exception e) { err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage(); }
             busy = false;
             if (err != null) { final String m = err; LocalEngine.log("⚠️ עדכון: " + m); ui.post(() -> Toast.makeText(app, "⚠️ " + m, Toast.LENGTH_LONG).show()); }

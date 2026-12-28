@@ -182,6 +182,7 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_quick_info" />
         </receiver>
         <receiver android:name=".Widgets$Act" android:exported="false" />
+        <provider android:name=".ApkFile" android:authorities="il.israel.gates.apkfile" android:exported="false" android:grantUriPermissions="true" /> <!-- ⬇️ 28/12 -->
         <receiver android:name=".StopReceiver" android:exported="false" />
         <receiver android:name=".ReopenReceiver" android:exported="false" />
         <receiver android:name=".SilentInstall$InstallResult" android:exported="false" />

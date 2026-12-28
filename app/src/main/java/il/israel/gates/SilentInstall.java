@@ -1,5 +1,8 @@
 package il.israel.gates;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -51,6 +54,23 @@ final class SilentInstall {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
+    /** 28/12 (הבעלים: "העדכון תמיד נתקע"): מאז 20/12 הקובץ נמסר כ-file: והדרך הרגילה לא נפתחה בכלל. עכשיו: מסך ההתקנה
+     *  של אנדרואיד דרך ApkFile, וגם התראה – כדי שאם המערכת חסמה פתיחה מהרקע, לחיצה עליה תתקין. */
+    static void fallback(Context c, Uri u) {
+        if ("file".equals(u.getScheme())) u = ApkFile.uri(c);
+        Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(u, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { c.startActivity(view); } catch (Exception e) { LocalEngine.log("⚠️ מסך ההתקנה לא נפתח (" + e.getClass().getSimpleName() + ")"); }
+        try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            nm.createNotificationChannel(new NotificationChannel("app_updates", "עדכוני האפליקציה", NotificationManager.IMPORTANCE_HIGH));
+            nm.notify(7391, new Notification.Builder(c, "app_updates").setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("⬇️ העדכון ירד – נשאר להתקין").setContentText("לחץ כאן ואז \"עדכן\"")
+                    .setContentIntent(PendingIntent.getActivity(c, 7391, view, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+                    .setAutoCancel(true).build());
+        } catch (Exception e) { /* אין הרשאת התראות */ }
+    }
+
     /** תוצאת ההתקנה: דרוש אישור (פעם ראשונה) → מציגים את החלון; כשל → הדרך הישנה */
     public static class InstallResult extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
@@ -64,7 +84,7 @@ final class SilentInstall {
                 } else {
                     LocalEngine.log("⚠️ התקנה דרך המערכת נכשלה (" + st + ") – הדרך הרגילה");
                     String u = i.getStringExtra("u");
-                    if (u != null && u.startsWith("content:")) open(c, Uri.parse(u));
+                    if (u != null) fallback(c, Uri.parse(u));
                 }
             } catch (Throwable e) { LocalEngine.log("⚠️ " + e.getClass().getSimpleName()); }
         }
