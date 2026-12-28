@@ -47,6 +47,7 @@ public class NoteJob extends JobService {
         try { ApkClean.notifyIfNeeded(c); } catch (Exception e) { /* 🧹 23/12: קבצי התקנה */ }
         String admin = Prefs.admin(c);
         if (!Prefs.isDash(admin)) return;
+        try { Widgets.fetch(c); } catch (Exception e) { /* 📲 28/12: ווידג'טים – בפעם הבאה */ }
         String base = admin.split("#")[0].replaceAll("/+$", "");
         HttpURLConnection h = (HttpURLConnection) new URL(base + "/task?a=appnote").openConnection();
         h.setConnectTimeout(15000); h.setReadTimeout(15000);

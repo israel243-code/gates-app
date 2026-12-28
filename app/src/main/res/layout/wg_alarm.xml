@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wgRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="rtl" android:padding="12dp" android:background="@drawable/wg_night">
+<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⏰ שעון מעורר" android:textSize="12sp" android:textColor="#FFC7D2FE" android:textStyle="bold" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
+<TextView android:id="@+id/waTime" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="--:--" android:textSize="38sp" android:textColor="#FFFFFFFF" android:textStyle="bold" />
+<TextView android:id="@+id/waDay" android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="#FFC7D2FE" android:layout_weight="1" android:paddingStart="8dp" />
+</LinearLayout>
+<Chronometer android:id="@+id/waLeft" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13sp" android:textColor="#FFA5B4FC" />
+<TextView android:id="@+id/waBtn" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="להדליק" android:textSize="14sp" android:textColor="#FFFFFFFF" android:gravity="center" android:background="@drawable/wg_chip" android:paddingTop="7dp" android:paddingBottom="7dp" android:layout_marginTop="6dp" />
+</LinearLayout>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wg_car">סוללה, טווח, נעילה וקיצורים לרכב</string>
+    <string name="wg_tasks">המשימות הדחופות והיום</string>
+    <string name="wg_alarm">הצלצול הבא וספירה לאחור</string>
+    <string name="wg_quick">שמונה כפתורים מהירים</string>
+</resources>

@@ -164,6 +164,24 @@
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/quick_widget_info" />
         </receiver>
+        <!-- 📲 28/12: ווידג'טים למסך הבית (Widgets.java); רכב / משימות / כפתורים – Brand מדליק רק במצב מנהל -->
+        <receiver android:name=".Widgets$Car" android:label="הרכב" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_car_info" />
+        </receiver>
+        <receiver android:name=".Widgets$Tasks" android:label="משימות" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_tasks_info" />
+        </receiver>
+        <receiver android:name=".Widgets$Clock" android:label="שעון מעורר" android:exported="true">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_alarm_info" />
+        </receiver>
+        <receiver android:name=".Widgets$Quick" android:label="כפתורים מהירים" android:exported="true" android:enabled="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/wg_quick_info" />
+        </receiver>
+        <receiver android:name=".Widgets$Act" android:exported="false" />
         <receiver android:name=".StopReceiver" android:exported="false" />
         <receiver android:name=".ReopenReceiver" android:exported="false" />
         <receiver android:name=".SilentInstall$InstallResult" android:exported="false" />

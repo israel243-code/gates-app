@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wgRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="rtl" android:padding="12dp" android:background="@drawable/wg_light">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
+<TextView android:id="@+id/wtHead" android:layout_width="0dp" android:layout_height="wrap_content" android:text="✅ משימות" android:textSize="15sp" android:textColor="#FF312E81" android:layout_weight="1" android:textStyle="bold" />
+<TextView android:id="@+id/wtAt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="11sp" android:textColor="#FF9CA3AF" />
+<TextView android:id="@+id/wtRef" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⟳" android:textSize="20sp" android:textColor="#FF4F46E5" android:paddingStart="10dp" android:paddingEnd="4dp" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical">
+<TextView android:id="@+id/wtEmpty" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="פתח את האפליקציה כדי לעדכן" android:textSize="14sp" android:textColor="#FF6B7280" android:paddingTop="8dp" />
+<TextView android:id="@+id/wtT0" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="#FF1F2937" android:paddingTop="4dp" android:paddingBottom="4dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
+<TextView android:id="@+id/wtT1" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="#FF1F2937" android:paddingTop="4dp" android:paddingBottom="4dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
+<TextView android:id="@+id/wtT2" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="#FF1F2937" android:paddingTop="4dp" android:paddingBottom="4dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
+<TextView android:id="@+id/wtT3" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="#FF1F2937" android:paddingTop="4dp" android:paddingBottom="4dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
+<TextView android:id="@+id/wtT4" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="#FF1F2937" android:paddingTop="4dp" android:paddingBottom="4dp" android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
+<TextView android:id="@+id/wtChat" android:layout_width="0dp" android:layout_height="wrap_content" android:text="💬 להגיד לעוזר" android:textSize="14sp" android:textColor="#FF312E81" android:layout_weight="1" android:gravity="center" android:background="@drawable/wg_tile" android:paddingTop="8dp" android:paddingBottom="8dp" />
+</LinearLayout>
+</LinearLayout>

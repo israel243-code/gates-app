@@ -937,6 +937,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() { // 📲 28/12: יוצאים מהאפליקציה – הווידג'טים מתעדכנים (משימה שנסגרה, מצב הרכב)
+        super.onStop();
+        Widgets.refresh(this);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (getIntent() == null || !getIntent().getBooleanExtra("minimize", false)) AutoHealth.onOpen(this); // 🚨 13/12: נפתחה ידנית בהדלקה שבה לא עלתה לבד – הודעה ותיקון

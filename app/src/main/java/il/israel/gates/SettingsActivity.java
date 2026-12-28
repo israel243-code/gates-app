@@ -102,6 +102,14 @@ public class SettingsActivity extends Activity {
 
         // --- 2. רכבים ---
         if (!car) Ui.button(this, root, "⏰ שעון מעורר (רטט + קוד סודי)", true, v -> startActivity(new Intent(this, Alarm.SetActivity.class)));
+        if (!car) { // 📲 28/12: הוספת ווידג'ט למסך הבית בלחיצה
+            LinearLayout wg = Ui.card(this, root, "📲 ווידג'טים למסך הבית");
+            boolean adm = Prefs.isDash(Prefs.admin(this));
+            if (adm) { Ui.button(this, wg, "🚗 הרכב", false, v -> Widgets.pin(this, Widgets.Car.class)); Ui.button(this, wg, "✅ משימות", false, v -> Widgets.pin(this, Widgets.Tasks.class)); }
+            Ui.button(this, wg, "⏰ שעון מעורר", false, v -> Widgets.pin(this, Widgets.Clock.class));
+            if (adm) Ui.button(this, wg, "⚡ כפתורים מהירים", false, v -> Widgets.pin(this, Widgets.Quick.class));
+            Ui.note(this, wg, "אם לא קופץ חלון אישור: לחיצה ארוכה על מקום ריק במסך הבית ← ווידג'טים ← העוזר שלי.");
+        }
         if (ApkClean.relevant(this)) Ui.button(this, root, "🧹 מחק קבצי התקנה מהטלפון", false, v -> ApkClean.ask(this, () -> {})); // 23/12
         Ui.button(this, root, "📸 צלם את המסך ושלח לבדיקה", false, v -> Snap.take(this, "מסך ההגדרות")); // 22/11
         if (Prefs.carScreen(this)) Ui.button(this, root, "🎥 קליפים מהרכב (מהכרטיס, בלי אינטרנט)", true, v -> startActivity(new Intent(this, ClipsActivity.class)));

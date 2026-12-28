@@ -253,6 +253,7 @@ final class Alarm {
 
     /** קובע מחדש (אחרי שינוי / הפעלה של הטלפון / עדכון). מחזיר שגיאה בעברית או null */
     static String schedule(Context c) {
+        Widgets.clock(c); // 📲 28/12: ווידג'ט השעון המעורר
         AlarmManager am = c.getSystemService(AlarmManager.class);
         long t = next(c);
         am.cancel(firePi(c, false)); am.cancel(prePi(c));

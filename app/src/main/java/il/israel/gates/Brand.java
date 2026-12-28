@@ -18,6 +18,7 @@ final class Brand {
             set(pm, new ComponentName(c, "il.israel.gates.AdminLauncher"), admin);
             set(pm, new ComponentName(c, "il.israel.gates.GatesLauncher"), !admin);
             set(pm, new ComponentName(c, "il.israel.gates.ShareActivity"), admin);
+            for (String w : new String[] {"Car", "Tasks", "Quick"}) set(pm, new ComponentName(c, "il.israel.gates.Widgets$" + w), admin); // 📲 28/12
             shortcuts(c, admin);
         } catch (Exception e) { /* בלי */ }
     }

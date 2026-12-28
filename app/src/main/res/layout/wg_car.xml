@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wgRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:layoutDirection="rtl" android:padding="12dp" android:background="@drawable/wg_dark">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="🚗 BYD Atto 3" android:textSize="13sp" android:textColor="#FFCBD5E1" android:layout_weight="1" android:textStyle="bold" />
+<TextView android:id="@+id/wcAt" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textSize="11sp" android:textColor="#FF94A3B8" />
+<TextView android:id="@+id/wcRef" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="⟳" android:textSize="20sp" android:textColor="#FFFFFFFF" android:paddingStart="10dp" android:paddingEnd="4dp" />
+</LinearLayout>
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
+<TextView android:id="@+id/wcSoc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="–%" android:textSize="38sp" android:textColor="#FFFFFFFF" android:textStyle="bold" />
+<TextView android:id="@+id/wcKm" android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textSize="15sp" android:textColor="#FFCBD5E1" android:layout_weight="1" android:paddingStart="10dp" android:maxLines="2" />
+</LinearLayout>
+<ProgressBar android:id="@+id/wcBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp" android:max="100" android:progress="0" android:progressTint="#FF34D399" android:progressBackgroundTint="#33FFFFFF" />
+<TextView android:id="@+id/wcState" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="פתח את האפליקציה כדי לעדכן" android:textSize="13sp" android:textColor="#FFE2E8F0" android:paddingTop="6dp" android:paddingBottom="6dp" android:maxLines="1" android:ellipsize="end" />
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" >
+<TextView android:id="@+id/wcOpen" android:layout_width="0dp" android:layout_height="wrap_content" android:text="🚗 לוח הרכב" android:textSize="13sp" android:textColor="#FFFFFFFF" android:layout_weight="1" android:gravity="center" android:background="@drawable/wg_chip" android:paddingTop="8dp" android:paddingBottom="8dp" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:maxLines="1" />
+<TextView android:id="@+id/wcCharge" android:layout_width="0dp" android:layout_height="wrap_content" android:text="⚡ טעינה" android:textSize="13sp" android:textColor="#FFFFFFFF" android:layout_weight="1" android:gravity="center" android:background="@drawable/wg_chip" android:paddingTop="8dp" android:paddingBottom="8dp" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:maxLines="1" />
+<TextView android:id="@+id/wcGates" android:layout_width="0dp" android:layout_height="wrap_content" android:text="🚪 שערים" android:textSize="13sp" android:textColor="#FFFFFFFF" android:layout_weight="1" android:gravity="center" android:background="@drawable/wg_chip" android:paddingTop="8dp" android:paddingBottom="8dp" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:maxLines="1" />
+</LinearLayout>
+</LinearLayout>
