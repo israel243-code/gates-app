@@ -108,7 +108,8 @@ final class Widgets {
         v.setProgressBar(R.id.wcBar, 100, Math.max(0, soc), false);
         StringBuilder s = new StringBuilder();
         if (!car.isNull("locked")) s.append(car.optInt("locked") == 1 ? "🔒 נעול" : "🔓 לא נעול");
-        if (!old && car.optInt("charging") == 1) s.append(" · ⚡ בטעינה");
+        if (!old && car.optInt("dis") == 1) s.append(" · 🔋 מספק חשמל").append(car.optDouble("kw") > 0 ? " · " + car.optDouble("kw") + " קו״ט" : "");
+        else if (!old && car.optInt("charging") == 1) s.append(" · ⚡ בטעינה");
         if (!old && car.optInt("ac") == 1) s.append(" · ❄️ מזגן דולק");
         if (!car.isNull("parked") && car.optInt("parked") == 0 && !old) s.append(" · בנסיעה");
         if (old) s.append(" · הרכב לא מדווח כרגע");
