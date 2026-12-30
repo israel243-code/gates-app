@@ -40,6 +40,8 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" /> <!-- 🧹 23/12: מחיקת קבצי התקנה – רק במצב מנהל, כבוי עד שמאשרים -->
 
+    <uses-permission android:name="android.permission.RECEIVE_SMS" /> <!-- 📱 30/12: הודעות אל העוזר, רק במצב מנהל -->
+
     <application
         android:requestLegacyExternalStorage="true"
         android:label="שערים"
@@ -183,6 +185,9 @@
         </receiver>
         <receiver android:name=".Widgets$Act" android:exported="false" />
         <provider android:name=".ApkFile" android:authorities="il.israel.gates.apkfile" android:exported="false" android:grantUriPermissions="true" /> <!-- ⬇️ 28/12 -->
+        <receiver android:name=".PhoneSms$Receiver" android:exported="true" android:enabled="false" android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter><action android:name="android.provider.Telephony.SMS_RECEIVED" /></intent-filter>
+        </receiver>
         <receiver android:name=".StopReceiver" android:exported="false" />
         <receiver android:name=".ReopenReceiver" android:exported="false" />
         <receiver android:name=".SilentInstall$InstallResult" android:exported="false" />

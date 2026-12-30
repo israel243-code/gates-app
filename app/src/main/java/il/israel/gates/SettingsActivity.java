@@ -100,6 +100,16 @@ public class SettingsActivity extends Activity {
         if (Build.MANUFACTURER.toLowerCase().matches(".*(xiaomi|redmi|poco).*"))
             Ui.note(this, perm, "בשיאומי / רדמי: גם בהגדרות האפליקציה ← \"חיסכון בסוללה\" ← \"ללא הגבלות\", ו\"הפעלה אוטומטית\" מופעלת.");
 
+        if (!car && Prefs.isDash(Prefs.admin(this))) { // 📱 30/12: הודעות SMS אל העוזר
+            LinearLayout sms = Ui.card(this, root, "📱 הודעות אל העוזר");
+            if (has(Manifest.permission.RECEIVE_SMS)) Ui.note(this, sms, "✅ פעיל. כל הודעה חדשה מגיעה לעוזר, חוץ מקודי אימות.");
+            else {
+                Ui.button(this, sms, "אפשר גישה להודעות", true, v -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 6));
+                Ui.note(this, sms, "אם לא קופץ חלון אישור: פתח את הגדרות האפליקציה בכפתור למטה, לחץ על שלוש הנקודות למעלה, אשר \"הגדרות מוגבלות\", וחזור לכאן.");
+                Ui.button(this, sms, "הגדרות האפליקציה", false, v -> openAppSettings());
+            }
+        }
+
         // --- 2. רכבים ---
         if (!car) Ui.button(this, root, "⏰ שעון מעורר (רטט + קוד סודי)", true, v -> startActivity(new Intent(this, Alarm.SetActivity.class)));
         if (!car) { // 📲 28/12: הוספת ווידג'ט למסך הבית בלחיצה
