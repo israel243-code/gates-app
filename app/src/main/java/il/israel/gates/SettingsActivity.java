@@ -102,9 +102,12 @@ public class SettingsActivity extends Activity {
 
         if (!car && Prefs.isDash(Prefs.admin(this))) { // 📱 30/12: הודעות SMS אל העוזר
             LinearLayout sms = Ui.card(this, root, "📱 הודעות אל העוזר");
-            if (has(Manifest.permission.RECEIVE_SMS)) Ui.note(this, sms, "✅ פעיל. כל הודעה חדשה מגיעה לעוזר, חוץ מקודי אימות.");
+            if (has(Manifest.permission.RECEIVE_SMS) && has(Manifest.permission.READ_SMS)) {
+                PhoneSms.importOld(this, this::build);
+                Ui.note(this, sms, "✅ פעיל. כל הודעה חדשה מגיעה לעוזר, חוץ מקודי אימות." + (PhoneSms.imported(this) ? "\n✅ ההודעות הישנות הועברו." : "\n⏳ מעביר את ההודעות הישנות…"));
+            }
             else {
-                Ui.button(this, sms, "אפשר גישה להודעות", true, v -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS}, 6));
+                Ui.button(this, sms, "אפשר גישה להודעות (כולל ישנות)", true, v -> requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS}, 6));
                 Ui.note(this, sms, "אם לא קופץ חלון אישור: פתח את הגדרות האפליקציה בכפתור למטה, לחץ על שלוש הנקודות למעלה, אשר \"הגדרות מוגבלות\", וחזור לכאן.");
                 Ui.button(this, sms, "הגדרות האפליקציה", false, v -> openAppSettings());
             }

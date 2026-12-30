@@ -40,6 +40,7 @@
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" /> <!-- 🧹 23/12: מחיקת קבצי התקנה – רק במצב מנהל, כבוי עד שמאשרים -->
 
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" /> <!-- 📱 30/12: הודעות אל העוזר, רק במצב מנהל -->
 
     <application

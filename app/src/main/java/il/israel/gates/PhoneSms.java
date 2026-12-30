@@ -45,27 +45,62 @@ final class PhoneSms {
         synchronized (LOCK) {
             if (!Prefs.isDash(Prefs.admin(c))) return;
             JSONArray q = queue(c);
-            String base = Prefs.admin(c).split("#")[0].replaceAll("/+$", "");
             while (q.length() > 0) {
-                try {
-                    HttpURLConnection h = (HttpURLConnection) new URL(base + "/task?a=phonesms").openConnection();
-                    h.setConnectTimeout(4000); h.setReadTimeout(4000);
-                    h.setRequestMethod("POST"); h.setDoOutput(true);
-                    String ck = CookieManager.getInstance().getCookie(base + "/");
-                    if (ck != null) h.setRequestProperty("Cookie", ck);
-                    h.setRequestProperty("User-Agent", "GatesApp Sms");
-                    h.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
-                    try (OutputStream o = h.getOutputStream()) { o.write(q.getString(0).getBytes("UTF-8")); }
-                    if (h.getResponseCode() != 200 || !"sms".equals(h.getHeaderField("x-got"))) break;
-                } catch (Exception e) { break; }
+                try { if (!post(c, "text/plain", q.getString(0))) break; }
+                catch (Exception e) { break; }
                 q.remove(0);
                 sp(c).edit().putString("q", q.toString()).commit();
             }
         }
     }
 
+    private static volatile boolean importing;
+
+    static boolean imported(Context c) { return sp(c).getBoolean("old", false); }
+
+    /** כל ההודעות ששמורות בטלפון, פעם אחת, בקבוצות של 200. נכשל באמצע – ינסה שוב (השרת לא שומר כפול) */
+    static void importOld(Context c0, Runnable after) {
+        final Context c = c0.getApplicationContext();
+        if (importing || imported(c) || !Prefs.isDash(Prefs.admin(c))
+                || c.checkSelfPermission(android.Manifest.permission.READ_SMS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        importing = true;
+        new Thread(() -> {
+            try (android.database.Cursor q = c.getContentResolver().query(Telephony.Sms.CONTENT_URI,
+                    new String[] { "address", "date", "type", "body" }, "type IN (1,2)", null, "date ASC")) {
+                JSONArray batch = new JSONArray();
+                boolean ok = q != null;
+                while (ok && q.moveToNext()) {
+                    String t = q.getString(3);
+                    if (t == null || t.isEmpty() || isCode(t)) continue;
+                    batch.put(new org.json.JSONObject().put("num", q.getString(0)).put("at", q.getLong(1)).put("out", q.getInt(2) == 2).put("text", t));
+                    if (batch.length() >= 200) { ok = post(c, "application/json", batch.toString()); batch = new JSONArray(); }
+                }
+                if (ok && batch.length() > 0) ok = post(c, "application/json", batch.toString());
+                if (ok) sp(c).edit().putBoolean("old", true).apply();
+            } catch (Exception e) { /* ינסה שוב */ }
+            importing = false;
+            if (after != null) new android.os.Handler(android.os.Looper.getMainLooper()).post(after);
+        }).start();
+    }
+
+    private static boolean post(Context c, String type, String body) {
+        try {
+            String base = Prefs.admin(c).split("#")[0].replaceAll("/+$", "");
+            HttpURLConnection h = (HttpURLConnection) new URL(base + "/task?a=phonesms").openConnection();
+            h.setConnectTimeout(8000); h.setReadTimeout(30000);
+            h.setRequestMethod("POST"); h.setDoOutput(true);
+            String ck = CookieManager.getInstance().getCookie(base + "/");
+            if (ck != null) h.setRequestProperty("Cookie", ck);
+            h.setRequestProperty("User-Agent", "GatesApp Sms");
+            h.setRequestProperty("Content-Type", type + "; charset=utf-8");
+            try (OutputStream o = h.getOutputStream()) { o.write(body.getBytes("UTF-8")); }
+            return h.getResponseCode() == 200 && "sms".equals(h.getHeaderField("x-got"));
+        } catch (Exception e) { return false; }
+    }
+
     static void retry(Context c0) {
         final Context c = c0.getApplicationContext();
+        importOld(c, null);
         if (sp(c).getString("q", "[]").length() > 2) new Thread(() -> flush(c)).start();
     }
 
